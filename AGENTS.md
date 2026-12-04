@@ -4,7 +4,7 @@
 
 You're working with a student who is taking Ed Donner's 3-week course, "AI FDE: The Forward Deployed Engineer & Agentic AI Architect". UnderCover is the commercial project that is built throughout the course. You and the student are collaborating to build it, and to run the labs that go with the course.
 
-The student may be on Windows, where the terminal in VS Code is PowerShell, or on a Mac. Give commands that work on their system.
+I am running in PyCharm on ubuntu Linux 7.0.0-43-generic #43-Ubuntu, so use bash or other appropriate commands .
 
 ## UnderCover
 

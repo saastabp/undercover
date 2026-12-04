@@ -39,4 +39,4 @@ When the last phase is done, run `npm run check` and report the results.
 - Keep `docs/STATUS.md` up to date.
 - Never push.
 - Don't open `data/evals/` unless you're asked to.
-- Everything must work on Windows: write `package.json` scripts as `uv run` commands or `.mjs` files.
+- Everything must work on Ubuntu Linux: write `package.json` scripts as `uv run` commands or `.mjs` files.

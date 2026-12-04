@@ -4,8 +4,8 @@
 
 From Google Fonts:
 
-- **Headings and body**: Instrument Sans
-- **Accent (a tagline or a quote)**: Instrument Serif
+- **Headings and body**: Lato
+- **Accent (a tagline or a quote)**: Lato Italic
 - **Code, numbers and identifiers**: JetBrains Mono
 
 ## Colors
@@ -35,3 +35,6 @@ Panels are rounded with no outline. Sea Green and Marigold are too bright for sm
 ## Tone
 
 Plain business English in US spelling. Short labels, no jargon and no exclamation marks. Money is in US dollars, such as $1,250.00.
+
+## Flow
+If paging is necessary, ensure that page controls are always visible, not scrolled off the screen.
