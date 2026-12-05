@@ -47,7 +47,7 @@ flowchart TB
 
   cli -->|"HTTP: list_claims"| routes
   cli -->|"function call, one claim at a time"| runner
-  runner -->|"HTTP: start, record_step, release"| routes
+  runner -->|"HTTP: start, get_instructions, record_step, get_claim, release"| routes
   runner -->|"invoke and stream"| loop
   loop -->|"model request"| openrouter
   openrouter -.->|"tool calls or final reply"| loop
@@ -60,7 +60,7 @@ flowchart TB
   e2e -->|"HTTP, in the agent's place"| routes
 
   classDef planned stroke-dasharray: 6 4
-  class dashboard,cli,runner,loop,tools,openrouter,e2e planned
+  class dashboard,e2e planned
 ```
 
 ## What's built
@@ -74,7 +74,8 @@ flowchart TB
 | SQLite: tables, seed, connections | `backend/db.py` | Phase 1 |
 | Reset | `backend/reset.py` | Phase 1 |
 | Vite `/api` proxy | `dashboard/vite.config.ts` | the skeleton |
-| Command line, runner, agent loop and tools | `agent/` | planned, Phase 3 |
+| Command line | `agent/__main__.py` | Phase 3 |
+| Runner, agent loop and tools | `agent/main.py` | Phase 3 |
 | Dashboard: queue and claim pages | `dashboard/src/` | planned, Phase 4 |
 | Dashboard: steps, sign-off, payment confirmation, instructions | `dashboard/src/` | planned, Phase 5 |
 | Playwright e2e tests on their own servers | `e2e/` | planned, Phases 4 and 5 |

@@ -194,17 +194,17 @@ Success criteria:
 
 Success criteria:
 
-- [ ] `uv run pytest agent` passes with a stub model and the backend's `TestClient` on a temporary database, with no model call
-- [ ] A test shows the agent's system prompt is the text served by `GET /api/instructions`
-- [ ] A stub run reads the claim, the policy, the history and the wording, then records an approval of $420.00 and pays it. The claim ends `decided` and paid, with every step recorded in order
-- [ ] A stub run approves $1,250.00 and then calls `pay_claim`. The claim ends `waiting_for_signoff` with no payment, and the refusal is a recorded step that the model received as a tool result
-- [ ] A stub run whose first `record_decision` is invalid gets the error as a tool result, records a valid decision on its second try, and the error appears in the steps
-- [ ] A stub run that ends without a decision leaves the claim `waiting`, with a step saying so
-- [ ] Tests of the command line show that `uv run -m agent` works only `waiting` claims, oldest first, and that `uv run -m agent CLM-1001` on a claim that isn't `waiting` prints why and exits with status 1
-- [ ] Live, on your OpenRouter key with the default model: after `uv run -m backend.reset`, `uv run -m agent CLM-1001` leaves CLM-1001 `decided`, with a decision, a payout, a reason of two or three sentences and a policy section, and paid if approved
-- [ ] Live: `curl localhost:8000/api/claims/CLM-1001/steps` lists the tool calls in the order the agent made them
-- [ ] Live: `uv run -m agent CLM-1003` (emergency medical, $3,800.00 claimed). If it approves more than $1,000, the claim is `waiting_for_signoff` with no payment
-- [ ] `npm run check:python` passes
+- [x] `uv run pytest agent` passes with a stub model and the backend's `TestClient` on a temporary database, with no model call
+- [x] A test shows the agent's system prompt is the text served by `GET /api/instructions`
+- [x] A stub run reads the claim, the policy, the history and the wording, then records an approval of $420.00 and pays it. The claim ends `decided` and paid, with every step recorded in order
+- [x] A stub run approves $1,250.00 and then calls `pay_claim`. The claim ends `waiting_for_signoff` with no payment, and the refusal is a recorded step that the model received as a tool result
+- [x] A stub run whose first `record_decision` is invalid gets the error as a tool result, records a valid decision on its second try, and the error appears in the steps
+- [x] A stub run that ends without a decision leaves the claim `waiting`, with a step saying so
+- [x] Tests of the command line show that `uv run -m agent` works only `waiting` claims, oldest first, and that `uv run -m agent CLM-1001` on a claim that isn't `waiting` prints why and exits with status 1
+- [x] Live, on your OpenRouter key with the default model: after `uv run -m backend.reset`, `uv run -m agent CLM-1001` leaves CLM-1001 `decided`, with a decision, a payout, a reason of two or three sentences and a policy section, and paid if approved
+- [x] Live: `curl localhost:8000/api/claims/CLM-1001/steps` lists the tool calls in the order the agent made them
+- [x] Live: `uv run -m agent CLM-1003` (emergency medical, $3,800.00 claimed). If it approves more than $1,000, the claim is `waiting_for_signoff` with no payment
+- [x] `npm run check:python` passes
 
 ## Phase 4: the dashboard's queue and claim pages
 
