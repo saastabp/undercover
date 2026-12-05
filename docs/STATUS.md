@@ -1,6 +1,6 @@
 # Status
 
-The pilot is being built in the phases of `docs/PLAN.md`. `docs/ARCHITECTURE.md` maps the components and how control passes between them.
+The pilot is built: all six phases of `docs/PLAN.md` are done. `docs/ARCHITECTURE.md` maps the components and how control passes between them.
 
 ## Built
 
@@ -9,6 +9,23 @@ The pilot is being built in the phases of `docs/PLAN.md`. `docs/ARCHITECTURE.md`
 - **Phase 3, the UnderCover Agent.** The agent works one claim at a time on the model in `MODEL_NAME`, or `openai/gpt-6-luna` with low reasoning effort by default. Its instructions are `backend/instructions.md`, served by `GET /api/instructions`. It has six tools, each a thin wrapper around one API operation: `get_claim`, `get_policy`, `get_claim_history`, `get_policy_wording`, `record_decision` and `pay_claim`. It has no tool to sign off or confirm a payment. The runner starts the claim, records every reply, tool call and tool result as a step under the run's thread ID, and returns the claim to the queue if the run ends without a decision or fails. Each backend call carries a request ID made from the thread ID, so a run's lines in the backend log can be found by it. The backend must be running for the agent to work.
 - **Phase 4, the dashboard's queue and claim pages.** The queue (`#/`) shows a count for each state and every claim oldest first, with its status, decision, payout and payment (Paid or To confirm), and refreshes every 5 seconds. Each claim's page (`#/claims/CLM-1001`) shows the story, the items, the documents, the policy with the limits for the claim's type, the customer's previous claims and, once decided, the decision with its reason, policy section, sign-off and payment. Both pages follow the brand in light and dark mode and fit screens from 360px wide: below 1000px the queue shows a card per claim. The end-to-end tests run on their own backend (port 8001, database `e2e/undercover-e2e.db`, reset at start) and dashboard (port 5174), so they never touch the dev database.
 - **Phase 5, live steps, sign-off and the instructions page.** Each claim's page lists the agent's steps, each with its kind, time and detail. It refreshes the claim and its steps every 2 seconds while the claim is waiting or in progress, and after that until the agent's run ends. The runner now closes every run with a note, `Run <thread_id> ended`, even when the run fails, so the page sees the payment and the closing reply that come after a decision. A claim waiting for sign-off has a handler picker and a "Sign off" button. Once it's signed off, a second picker and a "Confirm payment of $…" button appear. A payment shows who authorized it: a named handler, or the UnderCover Agent. The Instructions page (`#/instructions`) shows `backend/instructions.md` read-only, and a header links the queue and the instructions. The e2e tests cover the steps (including a payment after the decision), sign-off then payment confirmation, and the instructions, each at phone and tablet sizes too.
+- **Phase 6, the whole queue, live, and handover.** The agent worked all 25 claims live. In the final run it approved 16, declined 6 and referred 3. The agent paid 14 approvals of $1,000 or less itself. The two approvals over $1,000 waited for sign-off, and handlers then signed off and paid one of them, CLM-1003; CLM-1008 is still waiting. Three fixes came out of the runs:
+  - The model retries a refused call with backoff for up to about a minute, so OpenRouter's per-minute limits slow the queue down rather than stopping it.
+  - The command line goes on to the next claim when one claim's run fails, and logs the traceback.
+  - The instructions ask for one policy section, written as the wording's heading.
+  
+  The issues the runs found and that aren't fixed are listed under Known issues below.
+
+## Known issues
+
+Found in Phase 6's whole-queue runs on 2026-12-04, and checked against the policy wording and the claim records, not against the answer key in `data/evals/`.
+
+- **Decisions vary between runs.** Two runs of the whole queue on the same records and wording gave different decisions on 4 of 25 claims: CLM-1004, CLM-1008, CLM-1011 and CLM-1025. One clean run can't show that a change fixes this. That needs repeated, scored runs, which the pilot leaves for later.
+- **The agent can add up wrong.** On CLM-1011 it listed eligible amounts that come to $1,510 but wrote $1,210, so it paid $810 with no handler sign-off. Under the wording the payout is $1,150, which needs sign-off. On CLM-1008 it wrote that it took the airline's $200 credit off, then approved the full $2,440. The backend enforces the $1,000 limit on the payout the agent records, so it can't catch a payout that was worked out wrong. Working the payout out in code, not in the model, would.
+- **The agent can credit a fact to the wrong source.** On CLM-1025 it wrote that the carrier confirmed the cause of the delay. The carrier's certificate gives only the times, and the cause comes from the customer's story. Section 3 asks for the carrier's confirmation of the cause, so the claim should have been referred.
+- **Judgment calls aren't always referred.** On CLM-1004 the agent left out a dress bought while the bag was delayed, as "not established as essential". The instructions say to refer a claim that needs a person's judgment.
+
+Until these are fixed, a handler signing off a claim should check the working in the agent's reason, where the CLM-1008 slip shows.
 
 ## How to run it
 
@@ -16,7 +33,7 @@ The pilot is being built in the phases of `docs/PLAN.md`. `docs/ARCHITECTURE.md`
 |---|---|
 | `npm run dev` | Starts the backend on port 8000 and the dashboard on port 5173 |
 | `uv run -m backend.reset` | Deletes the database and seeds it again from `data/` |
-| `uv run -m agent` | Works every waiting claim, oldest first, and prints each claim's outcome on one line. Needs the backend running and `OPENROUTER_API_KEY` in `.env` |
+| `uv run -m agent` | Works every waiting claim, oldest first, and prints each claim's outcome on one line. A claim whose run fails gets a "not worked" line and the queue goes on; the exit status is then 1. Needs the backend running and `OPENROUTER_API_KEY` in `.env`. With OpenRouter's per-minute limits, the 25 claims take about 5 minutes |
 | `uv run -m agent CLM-1001` | Works one claim. Exits with status 1 if the claim isn't waiting |
 | `npm run check` | Runs every check: Python, TypeScript and end-to-end |
 | `npm run e2e` | Runs the Playwright tests on their own servers: the backend on port 8001 with `e2e/undercover-e2e.db`, reset at start, and the dashboard on port 5174 |

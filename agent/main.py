@@ -25,6 +25,9 @@ logger = logging.getLogger("undercover.agent")
 BACKEND_URL = "http://localhost:8000"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_MODEL = "openai/gpt-6-luna"
+# Enough backoff (0.5s doubling to 8s, about 42 to 55s in all) to ride out
+# OpenRouter's per-minute rate limits.
+MODEL_RETRIES = 10
 RESULT_LIMIT = 500
 
 
@@ -50,6 +53,7 @@ def model() -> ChatOpenAI:
     -------
     ChatOpenAI
         The model on OpenRouter, with low reasoning effort for the default model.
+        A refused or failed call is retried up to ``MODEL_RETRIES`` times.
     """
     name = os.getenv("MODEL_NAME")
     return ChatOpenAI(
@@ -57,6 +61,7 @@ def model() -> ChatOpenAI:
         base_url=OPENROUTER_BASE_URL,
         api_key=SecretStr(os.environ["OPENROUTER_API_KEY"]),
         reasoning_effort=None if name else "low",
+        max_retries=MODEL_RETRIES,
     )
 
 

@@ -233,6 +233,35 @@ def test_the_command_line_works_waiting_claims_oldest_first(monkeypatch, capsys)
     assert capsys.readouterr().out.splitlines()[0] == "CLM-1008  decided  refer"
 
 
+def test_the_command_line_goes_on_when_a_run_fails(monkeypatch, capsys, caplog):
+    worked = []
+
+    def run(claim_id, thread_id):
+        worked.append(claim_id)
+        if claim_id == "CLM-1008":
+            raise RuntimeError("Rate limit exceeded")
+        return {
+            "claim_id": claim_id,
+            "status": "decided",
+            "decision": {"decision": "refer", "payout": 0.0},
+            "payment_state": None,
+        }
+
+    monkeypatch.setattr(cli, "run", run)
+    assert cli.main([]) == 1
+    assert len(worked) == 25
+    assert capsys.readouterr().out.splitlines()[:3] == [
+        "CLM-1001  decided  refer",
+        "CLM-1008  not worked: the run failed with RuntimeError (see the log)",
+        "CLM-1011  decided  refer",
+    ]
+    [failure] = [record for record in caplog.records if record.levelname == "ERROR"]
+    assert failure.getMessage().startswith(
+        "agent.run.failed claim_id=CLM-1008 thread_id=CLM-1008-"
+    )
+    assert failure.exc_info is not None
+
+
 def test_the_command_line_says_why_it_cant_work_a_claim(capsys):
     api("POST", "/api/claims/CLM-1001/start")
     assert cli.main(["CLM-1001"]) == 1
@@ -273,3 +302,10 @@ def test_model_name(monkeypatch):
     assert main.model().model_name == "openai/gpt-6-luna"
     monkeypatch.setenv("MODEL_NAME", "openrouter/free")
     assert main.model().model_name == "openrouter/free"
+
+
+def test_the_model_retries_refused_calls(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    llm = main.model()
+    assert llm.max_retries == 10
+    assert llm.root_client.max_retries == 10

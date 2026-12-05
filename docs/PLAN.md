@@ -254,16 +254,27 @@ Success criteria:
 
 **Builds** nothing new. It runs the pilot as the head of claims operations would see it, fixes what that shows, and hands it over.
 
+Fixed after the first whole-queue run, on 2026-12-04. After four claims, OpenRouter's limit for new accounts (20 requests a minute for the model) refused a model call. The OpenAI client gave up after its default two quick retries, and the command line stopped with a traceback, leaving 20 claims unworked and unreported. The claim it was working went back to the queue as it should.
+
+- `agent/main.py`: the model retries a refused call up to 10 times, backing off from 0.5 seconds and doubling to at most 8 seconds (about 42 to 55 seconds in all), or as long as the server's `Retry-After` asks. That rides out a one-minute limit, so the whole queue runs slower rather than stopping
+- `agent/__main__.py`: a claim whose run fails prints a line naming the error, its traceback goes to the log, and the command line goes on to the next claim. The runner has already returned the claim to the queue if it wasn't decided. The exit status is 1 if any claim wasn't worked
+
+Changed after the second whole-queue run. Seven of the eleven baggage claims gave two or three policy sections, and two named a heading the wording doesn't have ("8. Electronics Plus"; section 8 is "8. Add-ons"). The spec asks for "the relevant section".
+
+- `backend/instructions.md`: `policy_section` is the one section the decision rests on, written as its heading, and a decline under a general exclusion rests on `9. General exclusions`. The payout's working and any add-on go in the reason. In the third run, every claim gave one of the wording's headings
+
+The third run also gave different decisions from the second on four claims, three of them mistakes. `docs/STATUS.md` lists them under Known issues. They're recorded there for the handover rather than fixed by more changes to the instructions, because the decisions vary from run to run and one clean run couldn't show a fix worked.
+
 Success criteria:
 
-- [ ] Live: `uv run -m backend.reset`, then `uv run -m agent` works all 25 claims oldest first (CLM-1001, CLM-1008, CLM-1011 …), printing one line per claim
-- [ ] Every claim ends `decided` or `waiting_for_signoff`, each with a decision, a reason of two or three sentences and a policy section. Any claim left `waiting` is reported with its last step
-- [ ] `curl localhost:8000/api/claims` confirms that no payout over $1,000 was paid (none has a sign-off yet), and that every approval at or under $1,000 was paid, each authorized by the UnderCover Agent
-- [ ] Playwright MCP: sign off one of the claims over $1,000 and confirm its payment as a named handler. It ends Decided and Paid, and `get_claim` names both the handler who signed off and the one who authorized the payment
-- [ ] Playwright MCP: the queue shows every claim's final state, and two claims spot-checked by hand (one approved, one declined or referred) show a reason and section that match the wording
-- [ ] `docs/STATUS.md` lists what's built and how to run it: `npm run dev`, `uv run -m backend.reset`, `uv run -m agent`, `uv run -m agent CLM-1001`, `npm run check` and `npm run e2e`, each checked as written
-- [ ] `docs/ARCHITECTURE.md` matches the finished code: every component and connection in the diagram exists, nothing built is missing from it, and no part is still marked as not built
-- [ ] `npm run check` passes in full
+- [x] Live: `uv run -m backend.reset`, then `uv run -m agent` works all 25 claims oldest first (CLM-1001, CLM-1008, CLM-1011 …), printing one line per claim. (Met by the third run, after the fixes above.)
+- [x] Every claim ends `decided` or `waiting_for_signoff`, each with a decision, a reason of two or three sentences and a policy section. Any claim left `waiting` is reported with its last step. (In the third run every claim was decided or waiting for sign-off, with one of the wording's headings, and none was left `waiting`.)
+- [x] `curl localhost:8000/api/claims` confirms that no payout over $1,000 was paid (none has a sign-off yet), and that every approval at or under $1,000 was paid, each authorized by the UnderCover Agent. (It does for the payouts the agent recorded. On CLM-1011 the agent recorded a payout it had worked out wrong, below $1,000; see Known issues in `docs/STATUS.md`.)
+- [x] Playwright MCP: sign off one of the claims over $1,000 and confirm its payment as a named handler. It ends Decided and Paid, and `get_claim` names both the handler who signed off and the one who authorized the payment. (CLM-1003, $3,750.00: signed off by Priya Raman and paid by Dana Whitfield.)
+- [x] Playwright MCP: the queue shows every claim's final state, and two claims spot-checked by hand (one approved, one declined or referred) show a reason and section that match the wording. (CLM-1018, approved for $330.00 under section 5, and CLM-1013, declined under section 3.)
+- [x] `docs/STATUS.md` lists what's built and how to run it: `npm run dev`, `uv run -m backend.reset`, `uv run -m agent`, `uv run -m agent CLM-1001`, `npm run check` and `npm run e2e`, each checked as written
+- [x] `docs/ARCHITECTURE.md` matches the finished code: every component and connection in the diagram exists, nothing built is missing from it, and no part is still marked as not built
+- [x] `npm run check` passes in full
 
 ## Not in the pilot
 

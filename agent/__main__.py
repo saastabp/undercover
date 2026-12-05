@@ -12,6 +12,8 @@ from typing import Any
 
 from agent.main import Api, ClaimUnavailableError, run
 
+logger = logging.getLogger("undercover.agent")
+
 
 def waiting_claims() -> list[str]:
     """List the waiting claims, oldest first, in the order of the backend's queue.
@@ -78,6 +80,16 @@ def main(claim_ids: list[str]) -> int:
             claim = run(claim_id, thread_id)
         except ClaimUnavailableError as error:
             print(f"{claim_id}  not worked: {error}")
+            status = 1
+            continue
+        except Exception as error:
+            # One claim's failure, such as a model that stays unavailable,
+            # shouldn't stop the rest of the queue being worked.
+            logger.exception(
+                "agent.run.failed claim_id=%s thread_id=%s", claim_id, thread_id
+            )
+            name = type(error).__name__
+            print(f"{claim_id}  not worked: the run failed with {name} (see the log)")
             status = 1
             continue
         print(outcome(claim))

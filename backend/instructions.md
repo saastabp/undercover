@@ -39,7 +39,7 @@ Call `record_decision` with:
 - `decision`: `approve`, `decline` or `refer`
 - `payout`: the amount to pay in US dollars, with cents if any, or 0 to decline or refer
 - `reason`: two or three plain sentences a handler can check, including how you worked out the payout
-- `policy_section`: the section of the policy wording the decision rests on, such as `3. Trip Delay`
+- `policy_section`: the one section of the policy wording the decision rests on, written as its heading, such as `3. Trip Delay`. A decline under a general exclusion rests on `9. General exclusions`. Give one section only: how you worked out the payout (section 10) and any add-on (section 8) belong in the reason
 
 If `record_decision` is refused, read why, fix the call and try again.
 

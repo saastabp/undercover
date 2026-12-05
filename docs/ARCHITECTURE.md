@@ -71,8 +71,8 @@ flowchart TB
 | Reset | `backend/reset.py` | Phase 1 |
 | Vite `/api` proxy | `dashboard/vite.config.ts` | the skeleton |
 | Vite `/api` proxy's target from `UNDERCOVER_API_URL` | `dashboard/vite.config.ts` | Phase 4 |
-| Command line | `agent/__main__.py` | Phase 3 |
-| Runner, agent loop and tools | `agent/main.py` | Phase 3; Phase 5 adds the closing note |
+| Command line | `agent/__main__.py` | Phase 3; Phase 6 goes on past a failed claim |
+| Runner, agent loop and tools | `agent/main.py` | Phase 3; Phase 5 adds the closing note; Phase 6 adds model retries |
 | Dashboard: queue and claim pages, for desktop, tablet and phone | `dashboard/src/` | Phase 4 |
 | Dashboard: steps, sign-off, payment confirmation, instructions | `dashboard/src/` | Phase 5 |
 | Playwright e2e tests on their own servers | `e2e/`, `playwright.config.ts` | Phases 4 and 5 |
