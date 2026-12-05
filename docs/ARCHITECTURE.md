@@ -68,11 +68,12 @@ flowchart TB
 | Component | Code | Built in |
 |---|---|---|
 | API routes: the read operations, request logging | `backend/main.py` | Phase 1 |
+| API routes: the write operations | `backend/main.py` | Phase 2 |
 | Claim reads | `backend/claims.py` | Phase 1 |
+| Claim rules: states, decisions, payments, sign-off, payment confirmation | `backend/claims.py` | Phase 2 |
 | SQLite: tables, seed, connections | `backend/db.py` | Phase 1 |
 | Reset | `backend/reset.py` | Phase 1 |
 | Vite `/api` proxy | `dashboard/vite.config.ts` | the skeleton |
-| Claim rules: states, decisions, payments, sign-off, payment confirmation | `backend/claims.py` | planned, Phase 2 |
 | Command line, runner, agent loop and tools | `agent/` | planned, Phase 3 |
 | Dashboard: queue and claim pages | `dashboard/src/` | planned, Phase 4 |
 | Dashboard: steps, sign-off, payment confirmation, instructions | `dashboard/src/` | planned, Phase 5 |

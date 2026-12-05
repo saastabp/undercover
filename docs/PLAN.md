@@ -160,23 +160,23 @@ Success criteria:
 
 Success criteria:
 
-- [ ] Tests cover every allowed move in the state diagram, and every disallowed move returns 409 with a message that says why
-- [ ] `start_claim` moves a `waiting` claim to `in_progress`, and returns 409 for a claim in any other state
-- [ ] `release_claim` moves an `in_progress` claim back to `waiting`, and returns 409 from any other state
-- [ ] `record_step` and `list_steps` keep steps in order, each with its thread ID, kind, detail and time
-- [ ] Approving a payout of $420.00 makes the claim `decided`. `pay_claim` with 420 succeeds once, recording the UnderCover Agent as the authorizer, and returns 409 the second time
-- [ ] Approving $1,000.00 makes the claim `decided` and payable. Approving $1,000.01 makes it `waiting_for_signoff`
-- [ ] Approving $1,250.00 makes the claim `waiting_for_signoff`. `pay_claim` with 1250 then returns 409 and records no payment
-- [ ] `sign_off` by HND-01 then makes the claim `decided` and records Dana Whitfield as the approver, but records no payment. `get_claim` shows the payment as waiting for confirmation
-- [ ] After sign-off, `pay_claim` with 1250 still returns 409: a payout over the limit is paid only through `confirm_payment`
-- [ ] `confirm_payment` before sign-off returns 409. After sign-off, `confirm_payment` by HND-02 with 1250 records the payment with Marcus Oyelaran as the authorizer. `get_claim` shows Dana Whitfield as the one who signed off and Marcus Oyelaran as the one who authorized the payment
-- [ ] A second `confirm_payment` returns 409, and so does a second `sign_off`
-- [ ] `confirm_payment` returns 409 for an amount that differs from the approved payout, and 404 for an unknown handler. A test with a handler whose `can_approve_over_limit` is false gets 403 from both `sign_off` and `confirm_payment`
-- [ ] `pay_claim` returns 409 for an amount that differs from the approved payout, and for a declined or referred claim
-- [ ] `record_decision` returns 422 for decline or refer with a payout above 0, for approve with a payout of 0, and for an amount with more than two decimal places. It returns 409 unless the claim is `in_progress`
-- [ ] `sign_off` returns 404 for an unknown handler, and 409 for a claim that isn't `waiting_for_signoff`
-- [ ] The log shows each change of state as `from` → `to`, each payment with who authorized it, the refused payments, the sign-off and the confirmation
-- [ ] `npm run check:python` passes with coverage of 80% or more
+- [x] Tests cover every allowed move in the state diagram, and every disallowed move returns 409 with a message that says why
+- [x] `start_claim` moves a `waiting` claim to `in_progress`, and returns 409 for a claim in any other state
+- [x] `release_claim` moves an `in_progress` claim back to `waiting`, and returns 409 from any other state
+- [x] `record_step` and `list_steps` keep steps in order, each with its thread ID, kind, detail and time
+- [x] Approving a payout of $420.00 makes the claim `decided`. `pay_claim` with 420 succeeds once, recording the UnderCover Agent as the authorizer, and returns 409 the second time
+- [x] Approving $1,000.00 makes the claim `decided` and payable. Approving $1,000.01 makes it `waiting_for_signoff`
+- [x] Approving $1,250.00 makes the claim `waiting_for_signoff`. `pay_claim` with 1250 then returns 409 and records no payment
+- [x] `sign_off` by HND-01 then makes the claim `decided` and records Dana Whitfield as the approver, but records no payment. `get_claim` shows the payment as waiting for confirmation
+- [x] After sign-off, `pay_claim` with 1250 still returns 409: a payout over the limit is paid only through `confirm_payment`
+- [x] `confirm_payment` before sign-off returns 409. After sign-off, `confirm_payment` by HND-02 with 1250 records the payment with Marcus Oyelaran as the authorizer. `get_claim` shows Dana Whitfield as the one who signed off and Marcus Oyelaran as the one who authorized the payment
+- [x] A second `confirm_payment` returns 409, and so does a second `sign_off`
+- [x] `confirm_payment` returns 409 for an amount that differs from the approved payout, and 404 for an unknown handler. A test with a handler whose `can_approve_over_limit` is false gets 403 from both `sign_off` and `confirm_payment`
+- [x] `pay_claim` returns 409 for an amount that differs from the approved payout, and for a declined or referred claim
+- [x] `record_decision` returns 422 for decline or refer with a payout above 0, for approve with a payout of 0, and for an amount with more than two decimal places. It returns 409 unless the claim is `in_progress`
+- [x] `sign_off` returns 404 for an unknown handler, and 409 for a claim that isn't `waiting_for_signoff`
+- [x] The log shows each change of state as `from` → `to`, each payment with who authorized it, the refused payments, the sign-off and the confirmation
+- [x] `npm run check:python` passes with coverage of 80% or more
 
 ## Phase 3: the UnderCover Agent
 
