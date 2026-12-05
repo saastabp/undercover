@@ -40,3 +40,4 @@ When the last phase is done, run `npm run check` and report the results.
 - Never push.
 - Don't open `data/evals/` unless you're asked to.
 - Everything must work on Ubuntu Linux: write `package.json` scripts as `uv run` commands or `.mjs` files.
+- Include a mermaid document showing the relationships between the components. Automatically update the document whenever the implementation drifts from the diagram.

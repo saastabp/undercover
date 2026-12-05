@@ -1,10 +1,36 @@
 # Status
 
-A hello-world skeleton with every check in place:
+The pilot is being built in the phases of `docs/PLAN.md`. `docs/ARCHITECTURE.md` maps the components and how control passes between them.
 
-- `backend/`: one route, `GET /api/health`
+## Built
+
+- **Phase 1, the records and the read API.** The backend keeps UnderCover's records in SQLite, seeded from six files in `data/` (never `data/evals/`). It serves the claims queue (oldest first), each claim in full, policies with their plan limits and add-ons, customers' previous claims (with no personal details), the policy wording, the agent's instructions (a placeholder until Phase 3) and the handlers. Every request is logged on entry and exit with a request ID and its duration, and every error response is logged at `ERROR` level.
+
+Still the hello-world skeleton:
+
 - `agent/`: the entry point `run(claim_id, thread_id)`, with one tool that calls the health route
 - `dashboard/`: one page that shows whether the backend is up
 - `e2e/`: one test of that page
 
-Nothing of UnderCover is built yet. Update this file as you build.
+## How to run it
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Starts the backend on port 8000 and the dashboard on port 5173 |
+| `uv run -m backend.reset` | Deletes the database and seeds it again from `data/` |
+| `npm run check` | Runs every check: Python, TypeScript and end-to-end |
+
+The database is `backend/undercover.db`, created and seeded the first time the backend starts. Set `UNDERCOVER_DB` to use another file.
+
+## The API
+
+| Method and path | `operation_id` |
+|---|---|
+| `GET /api/health` | `health` |
+| `GET /api/claims` | `list_claims` |
+| `GET /api/claims/{claim_id}` | `get_claim` |
+| `GET /api/policies/{policy_id}` | `get_policy` |
+| `GET /api/customers/{customer_id}/history` | `get_claim_history` |
+| `GET /api/policy-wording` | `get_policy_wording` |
+| `GET /api/instructions` | `get_instructions` |
+| `GET /api/handlers` | `list_handlers` |
