@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { CLAIM, claimRoutes, serve, summaryOf } from "./testData";
@@ -14,10 +20,19 @@ function renderAt(hash: string) {
   window.location.hash = hash;
   const fetchMock = serve({
     "/api/claims": [summaryOf(CLAIM)],
+    "/api/instructions": { text: "# The UnderCover Agent" },
     ...claimRoutes(CLAIM),
   });
   render(<App />);
   return fetchMock;
+}
+
+/** The header's link to a page, and whether it's marked as the page you're on. */
+function navLink(name: string): [string | null, string | null] {
+  const link = within(
+    screen.getByRole("navigation", { name: "Main" }),
+  ).getByRole("link", { name });
+  return [link.getAttribute("href"), link.getAttribute("aria-current")];
 }
 
 it.each(["", "#/", "#/nowhere"])("shows the queue at %j", async (hash) => {
@@ -58,4 +73,31 @@ it("opens a claim from the queue and goes back", async () => {
     await screen.findByRole("heading", { level: 1, name: "Claims queue" }),
   ).toBeDefined();
   expect(await screen.findByRole("link", { name: "CLM-1001" })).toBeDefined();
+});
+
+it("shows the agent's instructions at #/instructions without loading the queue", async () => {
+  const fetchMock = renderAt("#/instructions");
+  expect(
+    await screen.findByRole("region", { name: "Instructions" }),
+  ).toBeDefined();
+  expect(
+    screen.getByRole("heading", { level: 1, name: "Agent instructions" }),
+  ).toBeDefined();
+  expect(fetchMock).not.toHaveBeenCalledWith("/api/claims");
+});
+
+it("links the header to the queue and the instructions, marking the page you're on", async () => {
+  renderAt("#/");
+  expect(navLink("Queue")).toEqual(["#/", "page"]);
+  expect(navLink("Instructions")).toEqual(["#/instructions", null]);
+
+  fireEvent.click(screen.getByRole("link", { name: "Instructions" }));
+  await screen.findByRole("heading", { level: 1, name: "Agent instructions" });
+  expect(navLink("Queue")).toEqual(["#/", null]);
+  expect(navLink("Instructions")).toEqual(["#/instructions", "page"]);
+
+  window.location.hash = "#/claims/CLM-1001";
+  await screen.findByRole("heading", { level: 1, name: "CLM-1001" });
+  expect(navLink("Queue")[1]).toBeNull();
+  expect(navLink("Instructions")[1]).toBeNull();
 });

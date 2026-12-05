@@ -274,6 +274,8 @@ def run(
     """Work one claim: start it, let the agent decide it, and record every step.
 
     If the run ends without a decision, or fails, the claim goes back to the queue.
+    Either way, its last step is a note saying the run ended, which tells the
+    dashboard to stop refreshing the claim.
 
     Parameters
     ----------
@@ -319,6 +321,7 @@ def run(
                 "The run ended without a decision, so the claim is back in the queue",
             )
             claim = api.call("POST", f"{path}/release").json()
+        _record(api, claim_id, "note", f"Run {thread_id} ended")
     logger.info(
         "agent.run.end claim_id=%s thread_id=%s status=%s decision=%s duration_ms=%.1f",
         claim_id,

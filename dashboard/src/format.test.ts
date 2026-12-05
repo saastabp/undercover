@@ -34,6 +34,11 @@ it("shows a moment in the machine's time zone", async () => {
   );
 });
 
+it("shows a moment's time of day to the second, in the machine's time zone", async () => {
+  const { time } = await formatIn("America/New_York");
+  expect(time("2026-12-05T05:37:35+00:00")).toMatch(/^12:37:35\sAM$/);
+});
+
 it("turns a code into words", () => {
   expect(label("trip_delay")).toBe("Trip delay");
   expect(label("carrier_report")).toBe("Carrier report");

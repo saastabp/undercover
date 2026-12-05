@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
+import { SCREENS, panel, post, rowOf, sidewaysScrolling } from "./helpers";
 
 const SEA_GREEN = "rgb(6, 214, 160)";
 const CERULEAN = "rgb(17, 138, 178)";
@@ -8,30 +9,6 @@ const WHITE = "rgb(255, 255, 255)";
 const REASON =
   "Meridian Air canceled the flight for a crew problem, which the trip delay section covers. The hotel, meals and taxis come to $420.00, within the $800.00 maximum.";
 
-const SCREENS = [
-  ["phone", 360, 800],
-  ["tablet", 768, 1024],
-  ["landscape tablet", 1024, 768],
-] as const;
-
-/** The queue's row for a claim. */
-function rowOf(page: Page, claimId: string): Locator {
-  return page
-    .getByRole("row")
-    .filter({ has: page.getByRole("link", { name: claimId, exact: true }) });
-}
-
-/** A panel on the claim page, by its heading. */
-function panel(page: Page, name: string): Locator {
-  return page.getByRole("region", { name, exact: true });
-}
-
-/** Calls the backend in the agent's place, through the dashboard's proxy. */
-async function post(page: Page, path: string, data: object) {
-  const response = await page.request.post(path, { data });
-  expect(response.status(), await response.text()).toBe(200);
-}
-
 /** The font size, in pixels, of an element's text. */
 function fontSize(locator: Locator): Promise<number> {
   return locator.evaluate((element) =>
@@ -39,41 +16,33 @@ function fontSize(locator: Locator): Promise<number> {
   );
 }
 
-/** What scrolls sideways: the page, or a panel by its heading. */
-function sidewaysScrolling(page: Page): Promise<string[]> {
-  return page.evaluate(() =>
-    [document.documentElement, ...document.querySelectorAll(".panel")]
-      .filter((element) => element.scrollWidth > element.clientWidth)
-      .map((element) =>
-        element === document.documentElement
-          ? "page"
-          : (element.querySelector("h2")?.textContent ?? element.className),
-      ),
-  );
-}
-
-test("the queue shows all 25 claims oldest first, all waiting", async ({
+test("the queue shows all 25 claims oldest first, with the backend's counts", async ({
   page,
 }) => {
   await page.goto("/");
   const response = await page.request.get("/api/claims");
-  const order = ((await response.json()) as { claim_id: string }[]).map(
-    (claim) => claim.claim_id,
-  );
+  const claims = (await response.json()) as {
+    claim_id: string;
+    status: string;
+  }[];
+  const order = claims.map((claim) => claim.claim_id);
   expect(order).toHaveLength(25);
   expect(order.slice(0, 3)).toEqual(["CLM-1001", "CLM-1008", "CLM-1011"]);
   expect(order.slice(-2)).toEqual(["CLM-1006", "CLM-1020"]);
   await expect(page.getByRole("table").getByRole("link")).toHaveText(order);
 
+  // Other test files move claims on, so the counts come from the backend.
+  const count = (status: string) =>
+    String(claims.filter((claim) => claim.status === status).length);
   await expect(
     page
       .getByRole("region", { name: "Claims in each state" })
       .locator(".count"),
   ).toHaveText([
-    "Waiting 25",
-    "In progress 0",
-    "Waiting for sign-off 0",
-    "Decided 0",
+    `Waiting ${count("waiting")}`,
+    `In progress ${count("in_progress")}`,
+    `Waiting for sign-off ${count("waiting_for_signoff")}`,
+    `Decided ${count("decided")}`,
   ]);
   const waiting = rowOf(page, "CLM-1001").getByText("Waiting", { exact: true });
   await expect(waiting).toHaveCSS("background-color", CERULEAN);
@@ -150,7 +119,7 @@ test("a decision made through the API shows in the queue and on the claim", asyn
     "3. Trip Delay",
     /2026/,
     /^\$420\.00, /,
-    "UnderCover Agent",
+    "the UnderCover Agent",
   ]);
 });
 

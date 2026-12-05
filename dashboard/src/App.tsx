@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ClaimPage } from "./ClaimPage";
+import { InstructionsPage } from "./InstructionsPage";
 import { Queue } from "./Queue";
 
 const CLAIM_ROUTE = /^#\/claims\/([^/]+)$/;
+const INSTRUCTIONS = "#/instructions";
 
 function useHash(): string {
   const [hash, setHash] = useState(window.location.hash);
@@ -19,9 +21,22 @@ function useHash(): string {
   return hash;
 }
 
-/** The dashboard: the queue at #/ and each claim at #/claims/CLM-1001. */
+/** The dashboard: the queue at #/, each claim at #/claims/CLM-1001 and the instructions at #/instructions. */
 export function App() {
-  const claimId = CLAIM_ROUTE.exec(useHash())?.[1];
+  const hash = useHash();
+  const claimId = CLAIM_ROUTE.exec(hash)?.[1];
+  const onInstructions = hash === INSTRUCTIONS;
+  const onQueue = claimId === undefined && !onInstructions;
+
+  let page: ReactNode;
+  if (claimId !== undefined) {
+    page = <ClaimPage key={claimId} claimId={decodeURIComponent(claimId)} />;
+  } else if (onInstructions) {
+    page = <InstructionsPage />;
+  } else {
+    page = <Queue />;
+  }
+
   return (
     <>
       <header className="top">
@@ -29,14 +44,19 @@ export function App() {
           UnderCover
         </a>
         <span className="tagline">Claims desk</span>
+        <nav aria-label="Main">
+          <a href="#/" aria-current={onQueue ? "page" : undefined}>
+            Queue
+          </a>
+          <a
+            href={INSTRUCTIONS}
+            aria-current={onInstructions ? "page" : undefined}
+          >
+            Instructions
+          </a>
+        </nav>
       </header>
-      <main>
-        {claimId === undefined ? (
-          <Queue />
-        ) : (
-          <ClaimPage key={claimId} claimId={decodeURIComponent(claimId)} />
-        )}
-      </main>
+      <main>{page}</main>
     </>
   );
 }

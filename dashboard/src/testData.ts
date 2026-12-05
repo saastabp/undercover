@@ -5,7 +5,12 @@ import type {
   ClaimHistory,
   ClaimSummary,
   Decision,
+  Handler,
+  Payment,
   Policy,
+  SignOff,
+  Step,
+  StepKind,
 } from "./api";
 
 /** CLM-1001 from the seed data, shortened, before the agent has worked it. */
@@ -65,6 +70,87 @@ export const DECISION: Decision = {
   policy_section: "3. Trip Delay",
   decided_at: "2026-12-04T15:30:00+00:00",
 };
+
+/** An approval of $1,250.00, over the limit, so it waits for sign-off. */
+export const LARGE: Decision = { ...DECISION, payout: 1250 };
+
+/** Dana Whitfield's sign-off of a large approval. */
+export const SIGN_OFF: SignOff = {
+  handler_id: "HND-01",
+  handler_name: "Dana Whitfield",
+  signed_off_at: "2026-12-04T16:00:00+00:00",
+};
+
+/** A payment of the given amount, authorized by the given person. */
+export function payment(amount: number, by: string, name: string): Payment {
+  return {
+    amount,
+    authorized_by: by,
+    authorized_by_name: name,
+    paid_at: "2026-12-04T16:30:00+00:00",
+  };
+}
+
+/** The claims handlers, as GET /api/handlers gives them. */
+export const HANDLERS: Handler[] = [
+  {
+    handler_id: "HND-01",
+    name: "Dana Whitfield",
+    role: "Senior Claims Handler",
+    can_approve_over_limit: true,
+  },
+  {
+    handler_id: "HND-02",
+    name: "Marcus Oyelaran",
+    role: "Claims Handler",
+    can_approve_over_limit: true,
+  },
+  {
+    handler_id: "HND-03",
+    name: "Priya Raman",
+    role: "Claims Handler",
+    can_approve_over_limit: true,
+  },
+];
+
+function step(
+  stepId: number,
+  kind: StepKind,
+  detail: string,
+  createdAt: string,
+): Step {
+  return {
+    step_id: stepId,
+    claim_id: "CLM-1001",
+    thread_id: "CLM-1001-40367f59",
+    kind,
+    detail,
+    created_at: createdAt,
+  };
+}
+
+/** Steps from a live run on CLM-1001, shortened. */
+export const STEPS: Step[] = [
+  step(1, "note", "Run CLM-1001-40367f59 started", "2026-12-05T05:37:34+00:00"),
+  step(
+    2,
+    "tool_call",
+    'get_claim {"claim_id": "CLM-1001"}',
+    "2026-12-05T05:37:35+00:00",
+  ),
+  step(
+    3,
+    "tool_result",
+    'get_claim: {"claim_id":"CLM-1001","status":"in_progress"}',
+    "2026-12-05T05:37:35+00:00",
+  ),
+  step(
+    4,
+    "reply",
+    "Approved and paid $420 for the trip delay costs under Section 3.",
+    "2026-12-05T05:37:40+00:00",
+  ),
+];
 
 /** CLM-1001's policy: UnderCover Premium with no add-ons. */
 export const POLICY: Policy = {
@@ -139,7 +225,7 @@ export function summaryOf(claim: Claim): ClaimSummary {
   };
 }
 
-/** The three responses the claim page loads for a claim. */
+/** The responses the claim page loads for a claim, with no steps yet. */
 export function claimRoutes(
   claim: Claim,
   policy: Policy = POLICY,
@@ -147,15 +233,26 @@ export function claimRoutes(
 ): Record<string, unknown> {
   return {
     [`/api/claims/${claim.claim_id}`]: claim,
+    [`/api/claims/${claim.claim_id}/steps`]: [],
     [`/api/policies/${policy.policy_id}`]: policy,
     [`/api/customers/${history.customer_id}/history`]: history,
+    "/api/handlers": HANDLERS,
   };
 }
 
-/** Stubs fetch to answer each path in routes with its JSON, and others with 404. */
+/**
+ * Stubs fetch to answer each route in routes, and others with 404.
+ *
+ * A route is a path for a GET, or "POST " and the path. Its value is sent
+ * as JSON, or as it is when it's a Response. Routes changed after the call
+ * answer from then on.
+ */
 export function serve(routes: Record<string, unknown>) {
-  const fetchMock = vi.fn((path: string) => {
-    const body = routes[path];
+  const fetchMock = vi.fn((path: string, init?: RequestInit) => {
+    const body = routes[init?.method === "POST" ? `POST ${path}` : path];
+    if (body instanceof Response) {
+      return Promise.resolve(body.clone());
+    }
     return Promise.resolve(
       body === undefined
         ? new Response(null, { status: 404 })

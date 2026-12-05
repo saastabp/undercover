@@ -84,7 +84,9 @@ def test_the_agent_decides_and_pays_a_claim_within_the_limit():
     assert claim["payment"]["authorized_by_name"] == "UnderCover Agent"
     recorded = steps("CLM-1001")
     kinds = [step["kind"] for step in recorded]
-    assert kinds == ["note", *["tool_call", "tool_result"] * 6, "reply"]
+    assert kinds == ["note", *["tool_call", "tool_result"] * 6, "reply", "note"]
+    assert recorded[0]["detail"] == "Run t-1 started"
+    assert recorded[-1]["detail"] == "Run t-1 ended"
     calls = [
         step["detail"].split()[0] for step in recorded if step["kind"] == "tool_call"
     ]
@@ -147,9 +149,10 @@ def test_an_invalid_decision_goes_back_to_the_agent_to_correct():
 def test_a_run_without_a_decision_returns_the_claim_to_the_queue():
     claim = main.run("CLM-1001", "t-4", scripted(READ_CLM_1001[0], "I can't decide."))
     assert claim["status"] == "waiting"
-    assert steps("CLM-1001")[-1]["detail"] == (
-        "The run ended without a decision, so the claim is back in the queue"
-    )
+    assert [step["detail"] for step in steps("CLM-1001")[-2:]] == [
+        "The run ended without a decision, so the claim is back in the queue",
+        "Run t-4 ended",
+    ]
 
 
 def test_a_failed_run_returns_the_claim_to_the_queue():
@@ -165,6 +168,7 @@ def test_a_failed_run_returns_the_claim_to_the_queue():
     with pytest.raises(RuntimeError, match="The model is unavailable"):
         main.run("CLM-1001", "t-5", StubModel(messages=replies()))
     assert api("GET", "/api/claims/CLM-1001")["status"] == "waiting"
+    assert steps("CLM-1001")[-1]["detail"] == "Run t-5 ended"
 
 
 def test_a_claim_that_isnt_waiting_cant_be_worked():

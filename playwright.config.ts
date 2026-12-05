@@ -6,6 +6,8 @@ export default defineConfig({
   testDir: "e2e",
   outputDir: "e2e/test-results",
   reporter: "list",
+  // The tests share one database, so the files run one at a time.
+  workers: 1,
   use: { baseURL: "http://localhost:5174" },
   webServer: [
     {

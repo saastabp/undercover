@@ -126,20 +126,61 @@ export interface ClaimHistory {
   previous_claims: PreviousClaim[];
 }
 
+export type StepKind = "tool_call" | "tool_result" | "reply" | "note";
+
+export interface Step {
+  step_id: number;
+  claim_id: string;
+  thread_id: string;
+  kind: StepKind;
+  detail: string;
+  created_at: string;
+}
+
+export interface Handler {
+  handler_id: string;
+  name: string;
+  role: string;
+  can_approve_over_limit: boolean;
+}
+
 /** A response from the backend other than 2xx, with its HTTP status. */
 export class ApiError extends Error {
   readonly status: number;
 
-  constructor(status: number, path: string) {
-    super(`The backend answered ${String(status)} to ${path}`);
+  constructor(status: number, message: string) {
+    super(message);
     this.status = status;
   }
+}
+
+/** The error for a response other than 2xx, with the backend's reason when it gave one. */
+async function failure(response: Response, path: string): Promise<ApiError> {
+  const json = response.headers
+    .get("content-type")
+    ?.startsWith("application/json");
+  const reason = json
+    ? ((await response.json()) as { detail: string }).detail
+    : `The backend answered ${String(response.status)} to ${path}`;
+  return new ApiError(response.status, reason);
 }
 
 async function get<T>(path: string): Promise<T> {
   const response = await fetch(path);
   if (!response.ok) {
-    throw new ApiError(response.status, path);
+    throw await failure(response, path);
+  }
+  return (await response.json()) as T;
+}
+
+async function post<T>(path: string, body: object): Promise<T> {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    throw await failure(response, path);
   }
   return (await response.json()) as T;
 }
@@ -162,4 +203,38 @@ export function getPolicy(policyId: string): Promise<Policy> {
 /** A customer's previous claims. */
 export function getClaimHistory(customerId: string): Promise<ClaimHistory> {
   return get(`/api/customers/${encodeURIComponent(customerId)}/history`);
+}
+
+/** The steps the agent took on a claim, oldest first. */
+export function listSteps(claimId: string): Promise<Step[]> {
+  return get(`/api/claims/${encodeURIComponent(claimId)}/steps`);
+}
+
+/** The claims handlers. */
+export function listHandlers(): Promise<Handler[]> {
+  return get("/api/handlers");
+}
+
+/** The UnderCover Agent's instructions. */
+export async function getInstructions(): Promise<string> {
+  return (await get<{ text: string }>("/api/instructions")).text;
+}
+
+/** A handler's sign-off of an approval over the limit. It pays nothing. */
+export function signOff(claimId: string, handlerId: string): Promise<Claim> {
+  return post(`/api/claims/${encodeURIComponent(claimId)}/sign-off`, {
+    handler_id: handlerId,
+  });
+}
+
+/** A handler's confirmation of a signed-off claim's payment. */
+export function confirmPayment(
+  claimId: string,
+  handlerId: string,
+  amount: number,
+): Promise<Claim> {
+  return post(`/api/claims/${encodeURIComponent(claimId)}/confirm-payment`, {
+    handler_id: handlerId,
+    amount,
+  });
 }

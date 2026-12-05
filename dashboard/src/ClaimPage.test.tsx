@@ -1,40 +1,50 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import type { Claim, Payment, Policy, SignOff } from "./api";
+import type { Claim, Policy, Step } from "./api";
 import { ClaimPage } from "./ClaimPage";
 import { dateTime } from "./format";
 import {
   CLAIM,
   DECISION,
   ELECTRONICS_PLUS,
+  LARGE,
   POLICY,
+  SIGN_OFF,
+  STEPS,
   claimRoutes,
+  payment,
   serve,
 } from "./testData";
 
 type Fact = [string | null, string | null];
 
-const SIGN_OFF: SignOff = {
-  handler_id: "HND-01",
-  handler_name: "Dana Whitfield",
-  signed_off_at: "2026-12-04T16:00:00+00:00",
+const CLAIM_PATH = "/api/claims/CLM-1001";
+const STEPS_PATH = "/api/claims/CLM-1001/steps";
+const DOWN =
+  "The backend isn't responding. The claim will update when it's back.";
+
+/** The agent's closing note, the last step of every run. */
+const RUN_ENDED: Step = {
+  step_id: 5,
+  claim_id: "CLM-1001",
+  thread_id: "CLM-1001-40367f59",
+  kind: "note",
+  detail: "Run CLM-1001-40367f59 ended",
+  created_at: "2026-12-05T05:37:41+00:00",
 };
-
-const LARGE = { ...DECISION, payout: 1250 };
-
-/** A payment of the given amount, authorized by the given person. */
-function payment(amount: number, by: string, name: string): Payment {
-  return {
-    amount,
-    authorized_by: by,
-    authorized_by_name: name,
-    paid_at: "2026-12-04T16:30:00+00:00",
-  };
-}
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 /** Renders a claim's page with the backend serving it, and waits for it. */
@@ -74,6 +84,16 @@ function panelTitles(): (string | null)[] {
     .map((heading) => heading.textContent);
 }
 
+/** How many steps the Agent steps panel lists. */
+function stepCount(): number {
+  return within(panel("Agent steps")).queryAllByRole("listitem").length;
+}
+
+/** Runs the 2-second refresh timer, with fetch answering from the routes. */
+async function refresh() {
+  await act(() => vi.advanceTimersByTimeAsync(2000));
+}
+
 it("shows a claim in full before it's decided", async () => {
   serve(claimRoutes(CLAIM));
   render(<ClaimPage claimId="CLM-1001" />);
@@ -96,6 +116,7 @@ it("shows a claim in full before it's decided", async () => {
     "Items",
     "Documents",
     "Previous claims",
+    "Agent steps",
   ]);
   expect(factsIn("Claim")).toEqual([
     ["Customer", "Maya Patel"],
@@ -173,7 +194,7 @@ it("shows the decision at the top once the claim is decided", async () => {
     ["Policy section", "3. Trip Delay"],
     ["Decided", dateTime(DECISION.decided_at)],
     ["Paid", `$420.00, ${dateTime("2026-12-04T16:30:00+00:00")}`],
-    ["Payment authorized by", "UnderCover Agent"],
+    ["Authorized by", "the UnderCover Agent"],
   ]);
 });
 
@@ -213,7 +234,7 @@ it.each<[string, Partial<Claim>, Fact[]]>([
     [
       ["Signed off by", `Dana Whitfield, ${dateTime(SIGN_OFF.signed_off_at)}`],
       ["Paid", `$1,250.00, ${dateTime("2026-12-04T16:30:00+00:00")}`],
-      ["Payment authorized by", "Marcus Oyelaran"],
+      ["Authorized by", "Marcus Oyelaran"],
     ],
   ],
   [
@@ -235,6 +256,171 @@ it.each<[string, Partial<Claim>, Fact[]]>([
 ])("shows the sign-off and payment of a claim %s", async (_, changes, rows) => {
   await renderClaim({ ...CLAIM, ...changes });
   expect(factsIn("Decision").slice(5)).toEqual(rows);
+});
+
+it("updates the page from a handler's sign-off", async () => {
+  const waiting: Claim = {
+    ...CLAIM,
+    status: "waiting_for_signoff",
+    decision: LARGE,
+  };
+  serve({
+    ...claimRoutes(waiting),
+    [`POST ${CLAIM_PATH}/sign-off`]: {
+      ...waiting,
+      status: "decided",
+      sign_off: SIGN_OFF,
+      payment_state: "to_confirm",
+    },
+  });
+  render(<ClaimPage claimId="CLM-1001" />);
+  await screen.findByRole("option", { name: "Dana Whitfield" });
+  fireEvent.change(screen.getByLabelText("Handler"), {
+    target: { value: "HND-01" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Sign off" }));
+
+  expect(
+    await screen.findByRole("button", { name: "Confirm payment of $1,250.00" }),
+  ).toBeDefined();
+  expect(screen.getByText("Decided", { selector: ".badge" })).toBeDefined();
+  expect(factsIn("Decision").slice(5)).toEqual([
+    ["Signed off by", `Dana Whitfield, ${dateTime(SIGN_OFF.signed_off_at)}`],
+    ["Payment", "To confirm"],
+  ]);
+});
+
+it("lists the agent's steps in the last panel", async () => {
+  serve({ ...claimRoutes(CLAIM), [STEPS_PATH]: STEPS });
+  render(<ClaimPage claimId="CLM-1001" />);
+  await screen.findByRole("heading", { level: 1, name: "CLM-1001" });
+  expect(panelTitles().at(-1)).toBe("Agent steps");
+  expect(stepCount()).toBe(4);
+});
+
+it("refreshes the claim and its steps every 2 seconds until the agent's run ends", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  const routes = claimRoutes(CLAIM);
+  const fetchMock = serve(routes);
+  render(<ClaimPage claimId="CLM-1001" />);
+  await screen.findByRole("heading", { level: 1, name: "CLM-1001" });
+  expect(stepCount()).toBe(0);
+
+  const loaded = fetchMock.mock.calls.length;
+  await act(() => vi.advanceTimersByTimeAsync(1999));
+  expect(fetchMock).toHaveBeenCalledTimes(loaded);
+  Object.assign(routes, {
+    [CLAIM_PATH]: { ...CLAIM, status: "in_progress" },
+    [STEPS_PATH]: STEPS.slice(0, 2),
+  });
+  await act(() => vi.advanceTimersByTimeAsync(1));
+  expect(fetchMock.mock.calls.slice(loaded).map(([path]) => path)).toEqual([
+    CLAIM_PATH,
+    STEPS_PATH,
+  ]);
+  await waitFor(() => {
+    expect(stepCount()).toBe(2);
+  });
+  expect(screen.getByText("In progress", { selector: ".badge" })).toBeDefined();
+
+  // Decided, but the agent's run goes on: it pays the claim, then replies.
+  const decided: Claim = { ...CLAIM, status: "decided", decision: DECISION };
+  Object.assign(routes, {
+    [CLAIM_PATH]: decided,
+    [STEPS_PATH]: STEPS.slice(0, 3),
+  });
+  await refresh();
+  await screen.findByRole("region", { name: "Decision" });
+  expect(factsIn("Decision")).toContainEqual(["Payment", "Not paid yet"]);
+
+  Object.assign(routes, {
+    [CLAIM_PATH]: {
+      ...decided,
+      payment: payment(420, "agent", "UnderCover Agent"),
+      payment_state: "paid",
+    },
+    [STEPS_PATH]: STEPS,
+  });
+  await refresh();
+  await waitFor(() => {
+    expect(factsIn("Decision")).toContainEqual([
+      "Authorized by",
+      "the UnderCover Agent",
+    ]);
+  });
+  expect(stepCount()).toBe(4);
+
+  // The reply isn't the end of the run. The closing note is.
+  Object.assign(routes, { [STEPS_PATH]: [...STEPS, RUN_ENDED] });
+  await refresh();
+  await waitFor(() => {
+    expect(stepCount()).toBe(5);
+  });
+
+  const ended = fetchMock.mock.calls.length;
+  await act(() => vi.advanceTimersByTimeAsync(10000));
+  expect(fetchMock).toHaveBeenCalledTimes(ended);
+});
+
+it.each<[string, Partial<Claim>, Step[]]>([
+  [
+    "waiting for sign-off once the agent's run has ended",
+    { status: "waiting_for_signoff", decision: LARGE },
+    [...STEPS, RUN_ENDED],
+  ],
+  [
+    "decided once the agent's run has ended",
+    { status: "decided", decision: DECISION },
+    [...STEPS, RUN_ENDED],
+  ],
+  ["decided with no steps", { status: "decided", decision: DECISION }, []],
+])("doesn't refresh a claim %s", async (_, changes, steps) => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  const fetchMock = serve({
+    ...claimRoutes({ ...CLAIM, ...changes }),
+    [STEPS_PATH]: steps,
+  });
+  render(<ClaimPage claimId="CLM-1001" />);
+  await screen.findByRole("region", { name: "Decision" });
+
+  const loaded = fetchMock.mock.calls.length;
+  await act(() => vi.advanceTimersByTimeAsync(10000));
+  expect(fetchMock).toHaveBeenCalledTimes(loaded);
+});
+
+it("stops refreshing when the page closes", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  const fetchMock = serve(claimRoutes(CLAIM));
+  const { unmount } = render(<ClaimPage claimId="CLM-1001" />);
+  await screen.findByRole("heading", { level: 1, name: "CLM-1001" });
+
+  unmount();
+  const loaded = fetchMock.mock.calls.length;
+  await vi.advanceTimersByTimeAsync(10000);
+  expect(fetchMock).toHaveBeenCalledTimes(loaded);
+});
+
+it("shows an alert while the backend is down, and keeps the claim", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  const routes = claimRoutes(CLAIM);
+  serve(routes);
+  render(<ClaimPage claimId="CLM-1001" />);
+  await screen.findByRole("heading", { level: 1, name: "CLM-1001" });
+
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => Promise.reject(new TypeError("Failed to fetch"))),
+  );
+  await refresh();
+  expect((await screen.findByRole("alert")).textContent).toBe(DOWN);
+  expect(panelTitles()).toContain("Story");
+
+  serve({ ...routes, [CLAIM_PATH]: { ...CLAIM, status: "in_progress" } });
+  await refresh();
+  await waitFor(() => {
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+  expect(screen.getByText("In progress", { selector: ".badge" })).toBeDefined();
 });
 
 it.each<[string, Fact[]]>([

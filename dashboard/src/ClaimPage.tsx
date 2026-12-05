@@ -4,35 +4,45 @@ import {
   getClaim,
   getClaimHistory,
   getPolicy,
+  listSteps,
   type Claim,
   type ClaimHistory,
   type Decision,
   type Policy,
+  type Step,
 } from "./api";
 import { DecisionBadge, PaymentLabel, StatusBadge } from "./badges";
 import { date, dateTime, label, money } from "./format";
+import { HandlerActions } from "./HandlerActions";
+import { Steps } from "./Steps";
+
+const REFRESH_MS = 2000;
 
 type Row = [string, ReactNode];
+type OnDone = (claim: Claim) => void;
 
 interface Loaded {
   claim: Claim;
   policy: Policy;
   history: ClaimHistory;
+  steps: Step[];
 }
 
 async function load(claimId: string): Promise<Loaded> {
   const claim = await getClaim(claimId);
-  const [policy, history] = await Promise.all([
+  const [policy, history, steps] = await Promise.all([
     getPolicy(claim.policy_id),
     getClaimHistory(claim.customer_id),
+    listSteps(claimId),
   ]);
-  return { claim, policy, history };
+  return { claim, policy, history, steps };
 }
 
 /** One claim in full, with the decision at the top once there is one. */
 export function ClaimPage({ claimId }: Readonly<{ claimId: string }>) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [stale, setStale] = useState(false);
 
   useEffect(() => {
     load(claimId)
@@ -47,6 +57,39 @@ export function ClaimPage({ claimId }: Readonly<{ claimId: string }>) {
       });
   }, [claimId]);
 
+  // The agent may yet start a waiting claim, or be working one in progress.
+  // After it decides, it may still pay the claim and reply, so refresh the
+  // claim and its steps until the latest step is a note: every run ends with
+  // one. A claim with no steps has no run to wait for.
+  const status = loaded?.claim.status;
+  const lastStep = loaded?.steps.at(-1);
+  const live =
+    status === "waiting" ||
+    status === "in_progress" ||
+    (lastStep !== undefined && lastStep.kind !== "note");
+  useEffect(() => {
+    if (!live) {
+      return;
+    }
+    const timer = setInterval(() => {
+      Promise.all([getClaim(claimId), listSteps(claimId)])
+        .then(([claim, steps]) => {
+          setLoaded((previous) => previous && { ...previous, claim, steps });
+          setStale(false);
+        })
+        .catch(() => {
+          setStale(true);
+        });
+    }, REFRESH_MS);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [claimId, live]);
+
+  function update(claim: Claim) {
+    setLoaded((previous) => previous && { ...previous, claim });
+  }
+
   let body: ReactNode;
   if (error !== null) {
     body = (
@@ -57,18 +100,29 @@ export function ClaimPage({ claimId }: Readonly<{ claimId: string }>) {
   } else if (loaded === null) {
     body = <p className="muted">Loading {claimId}…</p>;
   } else {
-    body = <ClaimDetails {...loaded} />;
+    body = <ClaimDetails {...loaded} onDone={update} />;
   }
 
   return (
     <>
       <a href="#/">← Back to the queue</a>
+      {stale && (
+        <p className="alert" role="alert">
+          The backend isn't responding. The claim will update when it's back.
+        </p>
+      )}
       {body}
     </>
   );
 }
 
-function ClaimDetails({ claim, policy, history }: Readonly<Loaded>) {
+function ClaimDetails({
+  claim,
+  policy,
+  history,
+  steps,
+  onDone,
+}: Readonly<Loaded & { onDone: OnDone }>) {
   return (
     <>
       <div className="claim-head">
@@ -79,7 +133,11 @@ function ClaimDetails({ claim, policy, history }: Readonly<Loaded>) {
       </div>
       <p className="story">{claim.summary}</p>
       {claim.decision && (
-        <DecisionPanel claim={claim} decision={claim.decision} />
+        <DecisionPanel
+          claim={claim}
+          decision={claim.decision}
+          onDone={onDone}
+        />
       )}
       <div className="columns">
         <Panel title="Claim">
@@ -120,6 +178,9 @@ function ClaimDetails({ claim, policy, history }: Readonly<Loaded>) {
       <Panel title="Previous claims">
         <History history={history} />
       </Panel>
+      <Panel title="Agent steps">
+        <Steps steps={steps} />
+      </Panel>
     </>
   );
 }
@@ -127,7 +188,8 @@ function ClaimDetails({ claim, policy, history }: Readonly<Loaded>) {
 function DecisionPanel({
   claim,
   decision,
-}: Readonly<{ claim: Claim; decision: Decision }>) {
+  onDone,
+}: Readonly<{ claim: Claim; decision: Decision; onDone: OnDone }>) {
   return (
     <Panel title="Decision">
       <Facts
@@ -140,6 +202,7 @@ function DecisionPanel({
           ...signOffAndPayment(claim),
         ]}
       />
+      <HandlerActions claim={claim} onDone={onDone} />
     </Panel>
   );
 }
@@ -162,7 +225,12 @@ function signOffAndPayment(claim: Claim): Row[] {
         {dateTime(claim.payment.paid_at)}
       </>,
     ]);
-    rows.push(["Payment authorized by", claim.payment.authorized_by_name]);
+    rows.push([
+      "Authorized by",
+      claim.payment.authorized_by === "agent"
+        ? "the UnderCover Agent"
+        : claim.payment.authorized_by_name,
+    ]);
   } else if (claim.payment_state === "to_confirm") {
     rows.push(["Payment", <PaymentLabel payment="to_confirm" />]);
   } else if (

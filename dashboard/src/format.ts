@@ -12,6 +12,7 @@ const moment = new Intl.DateTimeFormat("en-US", {
   dateStyle: "medium",
   timeStyle: "short",
 });
+const clock = new Intl.DateTimeFormat("en-US", { timeStyle: "medium" });
 
 /** The states in the order a claim moves through them. */
 export const STATUSES: Status[] = [
@@ -52,6 +53,11 @@ export function date(isoDate: string): string {
 /** A moment such as 2026-12-05T01:21:29+00:00, in the browser's time zone. */
 export function dateTime(isoTime: string): string {
   return moment.format(new Date(isoTime));
+}
+
+/** A moment's time of day to the second, such as 3:21:29 PM, in the browser's time zone. */
+export function time(isoTime: string): string {
+  return clock.format(new Date(isoTime));
 }
 
 /** A code such as trip_delay, as Trip delay. */

@@ -43,7 +43,7 @@ These choices shape the build and are worth reviewing before it starts.
 ### The dashboard
 
 - **Three views, switched on the URL hash:** `#/` for the queue, `#/claims/CLM-1001` for a claim and `#/instructions` for the instructions. That's enough for three views and adds no router dependency.
-- **Polling, not push.** The queue refreshes every 5 seconds. A claim page refreshes its steps every 2 seconds while the claim is `in_progress` and stops when it isn't. That's simple and fast enough for a team watching one agent.
+- **Polling, not push.** The queue refreshes every 5 seconds. A claim page refreshes the claim and its steps every 2 seconds while the claim is `waiting` or `in_progress`, or while the agent's run on it hasn't ended. The agent opens every run with a note (`Run <thread_id> started`) and closes it with one (`Run <thread_id> ended`), even when the run fails, so a claim page stops once the claim is decided or waiting for sign-off and its latest step is a note. A claim with no steps stops at once. Polling a waiting claim means a page opened before the agent starts still sees it start. Polling until the closing note means the page also shows what the agent does after it decides: paying an approval of $1,000 or less, and its closing reply. That's simple and fast enough for a team watching one agent. (Changed twice during Phase 5. The first plan polled only the steps, and only while `in_progress`. The second stopped at the decision, and the live run showed it missing the payment the agent made a second later.)
 - **Brand.** Lato and JetBrains Mono come from Google Fonts. Light and dark mode follow the system setting. Panels are rounded with no outline. Status badges, in the order the brand gives: Decided in Sea Green, In progress in Marigold, Waiting for sign-off in Coral, Waiting in Cerulean. Decision badges: approve in Sea Green, refer in Marigold, decline in Coral. Money shows as $1,250.00 and IDs in JetBrains Mono. The queue has 25 claims, so there's no paging.
 - **Phones and tablets** (added during Phase 4). Both pages fit any screen from 360px wide, using CSS alone: the pages render the same elements at every size. Below 1000px the queue shows a card per claim (ID and status, customer and type, submitted, claimed and payout, decision and payment) instead of a table, and the state counts sit two to a row. Below 600px the counts become a list, each panel's facts stack with the label above the value, and the customer's previous claims become cards.
 
@@ -232,7 +232,8 @@ Success criteria:
 
 **Builds** what the team watches while the agent works, the handlers' one action and the read-only instructions.
 
-- The claim page: the agent's steps as a numbered list, refreshed while the claim is `in_progress`. Each step shows its kind, its detail and its time
+- The claim page: the agent's steps as a numbered list, refreshed with the claim while the claim is `waiting` or `in_progress`, or until the agent's run on it has ended. Each step shows its kind, its detail and its time
+- `agent/main.py`: every run ends with a closing note, `Run <thread_id> ended`, whether it decided, ended without a decision or failed, so the claim page knows when to stop
 - The claim page, for a claim `waiting_for_signoff`: the handler picker and the "Sign off" button. After sign-off it shows who signed off, and when, and a second handler picker with a "Confirm payment of $1,250.00" button (with the claim's own amount), which calls `confirm_payment`. Once the payment is confirmed, the page shows it as paid, with the time and the handler who authorized it. A payment the agent made shows "Authorized by the UnderCover Agent"
 - The instructions page: the text of `GET /api/instructions`, shown read-only
 - A header with links to the queue and the instructions
@@ -240,13 +241,14 @@ Success criteria:
 
 Success criteria:
 
-- [ ] vitest tests cover the steps list, polling starting and stopping, the sign-off control, the payment confirmation (each including the backend refusing it) and the instructions page
-- [ ] Playwright MCP: while `uv run -m agent CLM-1002` runs live, its claim page shows new steps appearing without a reload, and polling stops when the claim leaves `in_progress`
-- [ ] Playwright MCP: a claim `waiting_for_signoff` shows the sign-off control and no payment button. Signing off as Dana Whitfield changes it to Decided, records no payment, and shows "Confirm payment" with the approved amount. The queue shows it Decided and To confirm within 5 seconds
-- [ ] Playwright MCP: choosing Marcus Oyelaran and clicking "Confirm payment" records the payment. The page shows it paid and authorized by Marcus Oyelaran, signed off by Dana Whitfield, with the button gone, and the queue shows Paid within 5 seconds
-- [ ] Playwright MCP: the instructions page shows the same text as `backend/instructions.md` and has no way to edit it
-- [ ] `npm run e2e` passes, with tests for the steps, sign-off followed by payment confirmation, and the instructions
-- [ ] `npm run check:ts` passes
+- [x] `uv run pytest agent` shows a run ending with its closing note when it decides, when it ends without a decision and when it fails
+- [x] vitest tests cover the steps list, polling starting, carrying on after the decision until the run's closing note, and stopping, the sign-off control, the payment confirmation (each including the backend refusing it) and the instructions page
+- [x] Playwright MCP: with CLM-1002's page already open, `uv run -m agent CLM-1002` runs live. The page shows the claim go In progress and new steps appear without a reload, then the decision, then the payment if the agent pays, and polling stops once the run's closing note appears. (The first live run found the page stopping at the decision, before the agent paid the claim; see the polling note above.)
+- [x] Playwright MCP: a claim `waiting_for_signoff` shows the sign-off control and no payment button. Signing off as Dana Whitfield changes it to Decided, records no payment, and shows "Confirm payment" with the approved amount. The queue shows it Decided and To confirm on its next refresh, without a reload. (Changed during Phase 5 from "within 5 seconds": a 5-second refresh can take up to 5 seconds plus the request to show a change. The live check saw 5.09 s here and 0.37 s for the payment.)
+- [x] Playwright MCP: choosing Marcus Oyelaran and clicking "Confirm payment" records the payment. The page shows it paid and authorized by Marcus Oyelaran, signed off by Dana Whitfield, with the button gone, and the queue shows Paid on its next refresh, without a reload
+- [x] Playwright MCP: the instructions page shows the same text as `backend/instructions.md` and has no way to edit it
+- [x] `npm run e2e` passes, with tests for the steps (including a payment after the decision), sign-off followed by payment confirmation, and the instructions
+- [x] `npm run check:ts` passes
 
 ## Phase 6: the whole queue, live, and handover
 
