@@ -1,20 +1,61 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { App } from "./App";
+import { CLAIM, claimRoutes, serve, summaryOf } from "./testData";
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  window.location.hash = "";
 });
 
-it("shows that the backend is up", async () => {
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}")));
+/** Renders the app at the given hash, with the backend serving CLM-1001. */
+function renderAt(hash: string) {
+  window.location.hash = hash;
+  const fetchMock = serve({
+    "/api/claims": [summaryOf(CLAIM)],
+    ...claimRoutes(CLAIM),
+  });
   render(<App />);
-  expect(await screen.findByText("Backend: up")).toBeDefined();
+  return fetchMock;
+}
+
+it.each(["", "#/", "#/nowhere"])("shows the queue at %j", async (hash) => {
+  renderAt(hash);
+  expect(
+    screen.getByRole("heading", { level: 1, name: "Claims queue" }),
+  ).toBeDefined();
+  expect(await screen.findByRole("link", { name: "CLM-1001" })).toBeDefined();
+  expect(
+    screen.getByRole("link", { name: "UnderCover" }).getAttribute("href"),
+  ).toBe("#/");
 });
 
-it("shows that the backend is down", async () => {
-  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
-  render(<App />);
-  expect(await screen.findByText("Backend: down")).toBeDefined();
+it("shows a claim at #/claims/CLM-1001 without loading the queue", async () => {
+  const fetchMock = renderAt("#/claims/CLM-1001");
+  expect(
+    await screen.findByRole("heading", { level: 1, name: "CLM-1001" }),
+  ).toBeDefined();
+  expect(fetchMock).not.toHaveBeenCalledWith("/api/claims");
+});
+
+it("decodes the claim ID in the hash", async () => {
+  renderAt("#/claims/CLM%2D1001");
+  expect(
+    await screen.findByRole("heading", { level: 1, name: "CLM-1001" }),
+  ).toBeDefined();
+});
+
+it("opens a claim from the queue and goes back", async () => {
+  renderAt("#/");
+  fireEvent.click(await screen.findByRole("link", { name: "CLM-1001" }));
+  expect(
+    await screen.findByRole("heading", { level: 1, name: "CLM-1001" }),
+  ).toBeDefined();
+
+  fireEvent.click(screen.getByRole("link", { name: "← Back to the queue" }));
+  expect(
+    await screen.findByRole("heading", { level: 1, name: "Claims queue" }),
+  ).toBeDefined();
+  expect(await screen.findByRole("link", { name: "CLM-1001" })).toBeDefined();
 });

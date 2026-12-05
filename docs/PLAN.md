@@ -45,6 +45,7 @@ These choices shape the build and are worth reviewing before it starts.
 - **Three views, switched on the URL hash:** `#/` for the queue, `#/claims/CLM-1001` for a claim and `#/instructions` for the instructions. That's enough for three views and adds no router dependency.
 - **Polling, not push.** The queue refreshes every 5 seconds. A claim page refreshes its steps every 2 seconds while the claim is `in_progress` and stops when it isn't. That's simple and fast enough for a team watching one agent.
 - **Brand.** Lato and JetBrains Mono come from Google Fonts. Light and dark mode follow the system setting. Panels are rounded with no outline. Status badges, in the order the brand gives: Decided in Sea Green, In progress in Marigold, Waiting for sign-off in Coral, Waiting in Cerulean. Decision badges: approve in Sea Green, refer in Marigold, decline in Coral. Money shows as $1,250.00 and IDs in JetBrains Mono. The queue has 25 claims, so there's no paging.
+- **Phones and tablets** (added during Phase 4). Both pages fit any screen from 360px wide, using CSS alone: the pages render the same elements at every size. Below 1000px the queue shows a card per claim (ID and status, customer and type, submitted, claimed and payout, decision and payment) instead of a table, and the state counts sit two to a row. Below 600px the counts become a list, each panel's facts stack with the label above the value, and the customer's previous claims become cards.
 
 ### Testing and conventions
 
@@ -217,13 +218,15 @@ Success criteria:
 
 Success criteria:
 
-- [ ] vitest tests cover the queue page, the claim page before and after a decision, the hash routes and money formatting. Coverage is 80% or more
-- [ ] Playwright MCP: `localhost:5173` shows 25 claims oldest first (CLM-1001, CLM-1008, CLM-1011 at the top), the state counts, and status badges in the colors above
-- [ ] Playwright MCP: clicking CLM-1001 opens its page with the story, items, documents, policy and previous claims, and the back link returns to the queue
-- [ ] Playwright MCP: CLM-1001, decided by the live run in Phase 3, shows its decision, payout, reason, policy section and payment
-- [ ] Playwright MCP: screenshots in light and dark mode use the brand fonts and colors, with rounded panels and no one-sided borders or top lines
-- [ ] `npm run e2e` passes, and CLM-1001's state in the dev database is the same before and after the run
-- [ ] `npm run check:ts` passes
+- [x] vitest tests cover the queue page, the claim page before and after a decision, the hash routes and money formatting. Coverage is 80% or more
+- [x] Playwright MCP: `localhost:5173` shows 25 claims oldest first (CLM-1001, CLM-1008, CLM-1011 at the top), the state counts, and status badges in the colors above
+- [x] Playwright MCP: clicking CLM-1001 opens its page with the story, items, documents, policy and previous claims, and the back link returns to the queue
+- [x] Playwright MCP: CLM-1001, decided by the live run in Phase 3, shows its decision, payout, reason, policy section and payment. Phase 3's live run used a scratchpad database, so CLM-1001 was decided by a new live run on the dev database during Phase 4
+- [x] Playwright MCP: screenshots in light and dark mode use the brand fonts and colors, with rounded panels and no one-sided borders or top lines
+- [x] `npm run e2e` passes, and CLM-1001's state in the dev database is the same before and after the run
+- [x] `npm run check:ts` passes
+- [x] Playwright MCP: at 360, 390, 768, 834, 1024 and 1400px wide, neither page scrolls sideways and no panel is cut off. Below 1000px the queue shows a card per claim, and at 1400px both pages look exactly as they did before
+- [x] `npm run e2e` checks the pages at phone (360px), tablet (768px) and landscape tablet (1024px) sizes, and that the claim page's title is larger than its panel headings
 
 ## Phase 5: live steps, sign-off and the instructions page
 

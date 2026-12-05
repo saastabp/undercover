@@ -1,0 +1,337 @@
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import type { Claim, Payment, Policy, SignOff } from "./api";
+import { ClaimPage } from "./ClaimPage";
+import { dateTime } from "./format";
+import {
+  CLAIM,
+  DECISION,
+  ELECTRONICS_PLUS,
+  POLICY,
+  claimRoutes,
+  serve,
+} from "./testData";
+
+type Fact = [string | null, string | null];
+
+const SIGN_OFF: SignOff = {
+  handler_id: "HND-01",
+  handler_name: "Dana Whitfield",
+  signed_off_at: "2026-12-04T16:00:00+00:00",
+};
+
+const LARGE = { ...DECISION, payout: 1250 };
+
+/** A payment of the given amount, authorized by the given person. */
+function payment(amount: number, by: string, name: string): Payment {
+  return {
+    amount,
+    authorized_by: by,
+    authorized_by_name: name,
+    paid_at: "2026-12-04T16:30:00+00:00",
+  };
+}
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+/** Renders a claim's page with the backend serving it, and waits for it. */
+async function renderClaim(claim: Claim, policy: Policy = POLICY) {
+  serve(claimRoutes(claim, policy));
+  render(<ClaimPage claimId={claim.claim_id} />);
+  await screen.findByRole("heading", { level: 1, name: claim.claim_id });
+}
+
+/** A panel, found by its heading. */
+function panel(title: string): HTMLElement {
+  return screen.getByRole("region", { name: title });
+}
+
+/** Each term and its value in a panel's list of facts, in order. */
+function factsIn(title: string): Fact[] {
+  return within(panel(title))
+    .getAllByRole("term")
+    .map((term) => [
+      term.textContent,
+      term.nextElementSibling?.textContent ?? null,
+    ]);
+}
+
+/** The text of each cell in each row of a panel's table, after the header. */
+function tableIn(title: string): (string | null)[][] {
+  return within(panel(title))
+    .getAllByRole("row")
+    .slice(1)
+    .map((row) => Array.from(row.children, (cell) => cell.textContent));
+}
+
+/** The headings of the page's panels, top to bottom. */
+function panelTitles(): (string | null)[] {
+  return screen
+    .getAllByRole("heading", { level: 2 })
+    .map((heading) => heading.textContent);
+}
+
+it("shows a claim in full before it's decided", async () => {
+  serve(claimRoutes(CLAIM));
+  render(<ClaimPage claimId="CLM-1001" />);
+  expect(screen.getByText("Loading CLM-1001…")).toBeDefined();
+  await screen.findByRole("heading", { level: 1, name: "CLM-1001" });
+
+  expect(
+    screen
+      .getByRole("link", { name: "← Back to the queue" })
+      .getAttribute("href"),
+  ).toBe("#/");
+  expect(screen.getByText("Waiting", { selector: ".badge" }).className).toBe(
+    "badge badge-waiting",
+  );
+  expect(screen.getByText(CLAIM.summary)).toBeDefined();
+  expect(panelTitles()).toEqual([
+    "Claim",
+    "Policy",
+    "Story",
+    "Items",
+    "Documents",
+    "Previous claims",
+  ]);
+  expect(factsIn("Claim")).toEqual([
+    ["Customer", "Maya Patel"],
+    ["Type", "Trip delay"],
+    ["Submitted", "Jun 24, 2026"],
+    ["Incident", "Jun 18, 2026, Rome, Italy"],
+    ["Amount claimed", "$420.00"],
+  ]);
+  expect(factsIn("Policy")).toEqual([
+    ["Policy", "POL-2001"],
+    ["Plan", "UnderCover Premium"],
+    ["Add-ons", "None"],
+    ["Bought", "Apr 22, 2026"],
+    ["Trip", "Rome, Italy, Jun 10, 2026 to Jun 18, 2026"],
+    ["Trip cost", "$3,100.00"],
+    ["Travelers", "Maya Patel"],
+    ["Waiting period", "6 hours"],
+    ["Trip delay maximum", "$800.00"],
+  ]);
+  expect(within(panel("Story")).getByText(CLAIM.story)).toBeDefined();
+  expect(tableIn("Items")).toEqual([
+    ["Airport hotel, one night", "Accommodation", "$245.00"],
+    ["Dinner and breakfast", "Meals", "$95.00"],
+    ["Taxis between the airport and the hotel", "Transport", "$80.00"],
+    ["Total claimed", "$420.00"],
+  ]);
+  const documents = within(panel("Documents"));
+  expect(documents.getByText("Meridian Air cancellation notice")).toBeDefined();
+  expect(documents.getByText("Carrier report")).toBeDefined();
+  expect(documents.getByText(/^Flight MA 611 Rome FCO/)).toBeDefined();
+  expect(documents.getByText("Hotel receipt")).toBeDefined();
+  expect(tableIn("Previous claims")).toEqual([
+    [
+      "CLM-0412",
+      "Aug 19, 2024",
+      "Baggage delay",
+      "Checked bag arrived 30 hours late in Lisbon",
+      "Approved",
+      "$140.00",
+    ],
+  ]);
+});
+
+it("says so when the customer has no previous claims", async () => {
+  serve({
+    ...claimRoutes(CLAIM),
+    "/api/customers/CUS-3001/history": {
+      customer_id: "CUS-3001",
+      previous_claims: [],
+    },
+  });
+  render(<ClaimPage claimId="CLM-1001" />);
+  expect(await screen.findByText("No previous claims.")).toBeDefined();
+});
+
+it("shows the decision at the top once the claim is decided", async () => {
+  await renderClaim({
+    ...CLAIM,
+    status: "decided",
+    decision: DECISION,
+    payment: payment(420, "agent", "UnderCover Agent"),
+    payment_state: "paid",
+  });
+  expect(screen.getByText("Decided", { selector: ".badge" }).className).toBe(
+    "badge badge-decided",
+  );
+  expect(panelTitles()[0]).toBe("Decision");
+  expect(screen.getByText("Approved", { selector: ".badge" }).className).toBe(
+    "badge badge-approve",
+  );
+  expect(factsIn("Decision")).toEqual([
+    ["Decision", "Approved"],
+    ["Payout", "$420.00"],
+    ["Reason", DECISION.reason],
+    ["Policy section", "3. Trip Delay"],
+    ["Decided", dateTime(DECISION.decided_at)],
+    ["Paid", `$420.00, ${dateTime("2026-12-04T16:30:00+00:00")}`],
+    ["Payment authorized by", "UnderCover Agent"],
+  ]);
+});
+
+it.each<[string, Partial<Claim>, Fact[]]>([
+  [
+    "approved and not paid yet",
+    { status: "decided", decision: DECISION },
+    [["Payment", "Not paid yet"]],
+  ],
+  [
+    "waiting for sign-off",
+    { status: "waiting_for_signoff", decision: LARGE },
+    [["Sign-off", "Waiting for a handler to sign off the payout"]],
+  ],
+  [
+    "signed off, with the payment to confirm",
+    {
+      status: "decided",
+      decision: LARGE,
+      sign_off: SIGN_OFF,
+      payment_state: "to_confirm",
+    },
+    [
+      ["Signed off by", `Dana Whitfield, ${dateTime(SIGN_OFF.signed_off_at)}`],
+      ["Payment", "To confirm"],
+    ],
+  ],
+  [
+    "signed off and paid",
+    {
+      status: "decided",
+      decision: LARGE,
+      sign_off: SIGN_OFF,
+      payment: payment(1250, "HND-02", "Marcus Oyelaran"),
+      payment_state: "paid",
+    },
+    [
+      ["Signed off by", `Dana Whitfield, ${dateTime(SIGN_OFF.signed_off_at)}`],
+      ["Paid", `$1,250.00, ${dateTime("2026-12-04T16:30:00+00:00")}`],
+      ["Payment authorized by", "Marcus Oyelaran"],
+    ],
+  ],
+  [
+    "declined",
+    {
+      status: "decided",
+      decision: { ...DECISION, decision: "decline", payout: 0 },
+    },
+    [],
+  ],
+  [
+    "referred",
+    {
+      status: "decided",
+      decision: { ...DECISION, decision: "refer", payout: 0 },
+    },
+    [],
+  ],
+])("shows the sign-off and payment of a claim %s", async (_, changes, rows) => {
+  await renderClaim({ ...CLAIM, ...changes });
+  expect(factsIn("Decision").slice(5)).toEqual(rows);
+});
+
+it.each<[string, Fact[]]>([
+  [
+    "trip_cancellation",
+    [["Cancellation and interruption maximum", "$5,000.00"]],
+  ],
+  [
+    "trip_interruption",
+    [["Cancellation and interruption maximum", "$5,000.00"]],
+  ],
+  [
+    "trip_delay",
+    [
+      ["Waiting period", "6 hours"],
+      ["Trip delay maximum", "$800.00"],
+    ],
+  ],
+  [
+    "baggage_delay",
+    [
+      ["Waiting period", "12 hours"],
+      ["Baggage delay maximum", "$300.00"],
+    ],
+  ],
+  [
+    "baggage",
+    [
+      ["Baggage maximum", "$1,500.00"],
+      ["Per-item limit", "$300.00"],
+      ["Deductible", "$50.00"],
+    ],
+  ],
+  ["passport", [["Passport maximum", "$250.00"]]],
+  [
+    "emergency_medical",
+    [
+      ["Emergency medical maximum", "$100,000.00"],
+      ["Deductible", "$50.00"],
+    ],
+  ],
+])("shows the plan's limits for a %s claim", async (claimType, rows) => {
+  await renderClaim({ ...CLAIM, claim_type: claimType });
+  expect(factsIn("Policy").slice(7)).toEqual(rows);
+});
+
+it("shows Electronics Plus and its limit on a baggage claim", async () => {
+  const policy = {
+    ...POLICY,
+    add_ons: ["electronics_plus"],
+    add_on_details: [ELECTRONICS_PLUS],
+  };
+  await renderClaim({ ...CLAIM, claim_type: "baggage" }, policy);
+  const facts = factsIn("Policy");
+  expect(facts[2]).toEqual(["Add-ons", "Electronics Plus"]);
+  expect(facts.slice(7)).toEqual([
+    ["Baggage maximum", "$1,500.00"],
+    ["Per-item limit", "$300.00"],
+    ["Electronics per-item limit", "$1,200.00"],
+    ["Deductible", "$50.00"],
+  ]);
+});
+
+it("leaves out the electronics limit on other claims", async () => {
+  const policy = {
+    ...POLICY,
+    add_ons: ["electronics_plus"],
+    add_on_details: [ELECTRONICS_PLUS],
+  };
+  await renderClaim(CLAIM, policy);
+  expect(factsIn("Policy").slice(7)).toEqual([
+    ["Waiting period", "6 hours"],
+    ["Trip delay maximum", "$800.00"],
+  ]);
+});
+
+it("says there's no such claim when the backend answers 404", async () => {
+  serve({});
+  render(<ClaimPage claimId="CLM-9999" />);
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "There's no claim CLM-9999.",
+  );
+  expect(
+    screen.getByRole("link", { name: "← Back to the queue" }),
+  ).toBeDefined();
+});
+
+it.each([
+  ["answers 500", () => Promise.resolve(new Response(null, { status: 500 }))],
+  ["isn't running", () => Promise.reject(new TypeError("Failed to fetch"))],
+])(
+  "says the claim couldn't be loaded when the backend %s",
+  async (_, answer) => {
+    vi.stubGlobal("fetch", vi.fn(answer));
+    render(<ClaimPage claimId="CLM-1001" />);
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "The claim couldn't be loaded. Check that the backend is running.",
+    );
+  },
+);

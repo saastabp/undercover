@@ -1,0 +1,426 @@
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#f0f4f5, #04232e);
+  --panel: light-dark(#ffffff, #000000);
+  --ink: light-dark(#073b4c, #cdd8db);
+  --muted: color-mix(in srgb, var(--ink) 72%, transparent);
+  --stripe: color-mix(in srgb, var(--ink) 4%, transparent);
+  --hover: color-mix(in srgb, var(--ink) 10%, transparent);
+  --sea-green: #06d6a0;
+  --marigold: #ffc145;
+  --coral: #f78c6b;
+  --cerulean: #118ab2;
+  --raspberry: #ef476f;
+  --midnight: #073b4c;
+  --sans: Lato, system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+
+  font-family: var(--sans);
+  color: var(--ink);
+  background: var(--page);
+}
+
+body {
+  margin: 0;
+}
+
+.mono {
+  font-family: var(--mono);
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+
+.top {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 24px 24px 8px;
+}
+
+.brand {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.tagline {
+  font-style: italic;
+  color: var(--muted);
+}
+
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 8px 24px 48px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.6rem;
+}
+
+h2 {
+  margin: 0 0 12px;
+  font-size: 1.1rem;
+}
+
+a {
+  color: var(--ink);
+}
+
+.panel {
+  overflow-x: auto;
+  padding: 20px 24px;
+  border-radius: 12px;
+  background: var(--panel);
+}
+
+.alert {
+  padding: 12px 16px;
+  border-radius: 12px;
+  color: #ffffff;
+  background: var(--raspberry);
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.counts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+}
+
+.count {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.count-number {
+  font-family: var(--mono);
+  font-size: 1.75rem;
+  font-weight: 600;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 10px 12px;
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+tbody tr:nth-child(odd) {
+  background: var(--stripe);
+}
+
+td::before {
+  font-family: var(--sans);
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.amount {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.queue tbody tr {
+  position: relative;
+}
+
+.queue tbody tr:hover {
+  background: var(--hover);
+}
+
+.row-link {
+  text-decoration: none;
+}
+
+.row-link::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.row-link:focus-visible {
+  outline: none;
+}
+
+.row-link:focus-visible::after {
+  border-radius: 8px;
+  outline: 2px solid var(--cerulean);
+  outline-offset: -2px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--midnight);
+}
+
+.badge-decided,
+.badge-approve {
+  background: var(--sea-green);
+}
+
+.badge-in_progress,
+.badge-refer {
+  background: var(--marigold);
+}
+
+.badge-waiting_for_signoff,
+.badge-decline {
+  background: var(--coral);
+}
+
+.badge-waiting {
+  color: #ffffff;
+  background: var(--cerulean);
+}
+
+.badge-to_confirm {
+  color: #ffffff;
+  background: var(--raspberry);
+}
+
+.claim-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
+  gap: 16px;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 16px;
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--muted);
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.story {
+  max-width: 75ch;
+  margin: 0;
+  line-height: 1.5;
+  white-space: pre-line;
+}
+
+.document + .document {
+  margin-top: 16px;
+}
+
+.document p {
+  margin: 4px 0 0;
+  line-height: 1.5;
+}
+
+/* Below 1000px the queue is a card per claim. Its cells, by column: 1 claim,
+   2 submitted, 3 customer, 4 type, 5 claimed, 6 status, 7 decision,
+   8 payout, 9 payment. */
+@media (width < 1000px) {
+  .counts {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .queue,
+  .queue tbody {
+    display: block;
+  }
+
+  .queue thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .queue tbody tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      "claim status"
+      "customer type"
+      "submitted submitted"
+      "claimed payout"
+      "decision payment";
+    gap: 6px 12px;
+    padding: 12px;
+    border-radius: 8px;
+  }
+
+  .queue td {
+    padding: 0;
+    text-align: left;
+  }
+
+  .queue td:empty {
+    display: none;
+  }
+
+  .queue td:nth-child(1) {
+    grid-area: claim;
+  }
+
+  .queue td:nth-child(2) {
+    grid-area: submitted;
+  }
+
+  .queue td:nth-child(3) {
+    grid-area: customer;
+  }
+
+  .queue td:nth-child(4) {
+    grid-area: type;
+  }
+
+  .queue td:nth-child(5) {
+    grid-area: claimed;
+  }
+
+  .queue td:nth-child(6) {
+    grid-area: status;
+  }
+
+  .queue td:nth-child(7) {
+    grid-area: decision;
+  }
+
+  .queue td:nth-child(8) {
+    grid-area: payout;
+  }
+
+  .queue td:nth-child(9) {
+    grid-area: payment;
+  }
+
+  .queue td:nth-child(4),
+  .queue td:nth-child(6),
+  .queue td:nth-child(8),
+  .queue td:nth-child(9) {
+    justify-self: end;
+    text-align: right;
+  }
+
+  .queue td:nth-child(2)::before {
+    content: "Submitted ";
+  }
+
+  .queue td:nth-child(5)::before {
+    content: "Claimed ";
+  }
+
+  .queue td:nth-child(8)::before {
+    content: "Payout ";
+  }
+}
+
+/* Below 600px a previous claim is a card too. Its cells, by column: 1 claim,
+   2 filed, 3 type, 4 summary, 5 outcome, 6 paid. */
+@media (width < 600px) {
+  .top,
+  main {
+    padding-inline: 16px;
+  }
+
+  .panel {
+    padding: 16px;
+  }
+
+  th,
+  td {
+    padding-inline: 6px;
+  }
+
+  .history,
+  .history tbody,
+  .history tr,
+  .history td {
+    display: block;
+  }
+
+  .history thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .history tr {
+    padding: 12px;
+    border-radius: 8px;
+  }
+
+  .history td {
+    padding: 2px 0;
+    text-align: left;
+  }
+
+  .history td:nth-child(2)::before {
+    content: "Filed ";
+  }
+
+  .history td:nth-child(6)::before {
+    content: "Paid ";
+  }
+
+  .counts {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .count {
+    padding: 10px 16px;
+  }
+
+  .count-number {
+    font-size: 1.25rem;
+  }
+
+  .facts {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+
+  .facts dd + dt {
+    margin-top: 10px;
+  }
+}

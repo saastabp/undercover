@@ -5,9 +5,8 @@ A map of UnderCover's executable components and how control passes between them.
 - A labeled frame is a process. A box inside it is a unit of code that runs in that process.
 - A solid arrow means "calls, and hands control to", labeled with how: a function call, HTTP, SQL or a model request.
 - A dotted arrow is a return that decides what happens next.
-- A dashed box is planned but not built yet.
 
-Data files and documents aren't shown. This map is updated in the same commit as any change to which components run or how control passes between them.
+Data files and documents aren't shown. This map is updated in the same commit as any change to which components run or how control passes between them. The e2e tests start their own copies of the backend (port 8001, database `e2e/undercover-e2e.db`) and the Vite dev server (port 5174); the map shows each component once.
 
 ```mermaid
 flowchart TB
@@ -57,10 +56,7 @@ flowchart TB
 
   reset -->|"function call: delete and seed"| sqlite
   e2e -->|"browser actions"| dashboard
-  e2e -->|"HTTP, in the agent's place"| routes
-
-  classDef planned stroke-dasharray: 6 4
-  class dashboard,e2e planned
+  e2e -->|"HTTP via the proxy, in the agent's place"| proxy
 ```
 
 ## What's built
@@ -74,8 +70,9 @@ flowchart TB
 | SQLite: tables, seed, connections | `backend/db.py` | Phase 1 |
 | Reset | `backend/reset.py` | Phase 1 |
 | Vite `/api` proxy | `dashboard/vite.config.ts` | the skeleton |
+| Vite `/api` proxy's target from `UNDERCOVER_API_URL` | `dashboard/vite.config.ts` | Phase 4 |
 | Command line | `agent/__main__.py` | Phase 3 |
 | Runner, agent loop and tools | `agent/main.py` | Phase 3 |
-| Dashboard: queue and claim pages | `dashboard/src/` | planned, Phase 4 |
+| Dashboard: queue and claim pages, for desktop, tablet and phone | `dashboard/src/` | Phase 4 |
 | Dashboard: steps, sign-off, payment confirmation, instructions | `dashboard/src/` | planned, Phase 5 |
-| Playwright e2e tests on their own servers | `e2e/` | planned, Phases 4 and 5 |
+| Playwright e2e tests on their own servers | `e2e/`, `playwright.config.ts` | Phase 4; Phase 5 adds more |

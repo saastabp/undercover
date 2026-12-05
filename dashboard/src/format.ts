@@ -1,0 +1,61 @@
+import type { DecisionKind, PaymentState, Status } from "./api";
+
+const dollars = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+});
+const day = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "medium",
+  timeZone: "UTC",
+});
+const moment = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+
+/** The states in the order a claim moves through them. */
+export const STATUSES: Status[] = [
+  "waiting",
+  "in_progress",
+  "waiting_for_signoff",
+  "decided",
+];
+
+export const STATUS_LABELS: Record<Status, string> = {
+  waiting: "Waiting",
+  in_progress: "In progress",
+  waiting_for_signoff: "Waiting for sign-off",
+  decided: "Decided",
+};
+
+export const DECISION_LABELS: Record<DecisionKind, string> = {
+  approve: "Approved",
+  decline: "Declined",
+  refer: "Referred",
+};
+
+export const PAYMENT_LABELS: Record<PaymentState, string> = {
+  paid: "Paid",
+  to_confirm: "To confirm",
+};
+
+/** An amount in US dollars, such as $1,250.00. */
+export function money(amount: number): string {
+  return dollars.format(amount);
+}
+
+/** A date such as 2026-06-24, as Jun 24, 2026, the same in every time zone. */
+export function date(isoDate: string): string {
+  return day.format(new Date(isoDate));
+}
+
+/** A moment such as 2026-12-05T01:21:29+00:00, in the browser's time zone. */
+export function dateTime(isoTime: string): string {
+  return moment.format(new Date(isoTime));
+}
+
+/** A code such as trip_delay, as Trip delay. */
+export function label(code: string): string {
+  const words = code.replaceAll("_", " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
