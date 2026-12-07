@@ -20,6 +20,7 @@ const LAYERS = [
   ["DecisionPanel", "FailedRuns", "RunPanel", "Steps"],
   ["HandlerActions"],
   ["Panel", "badges"],
+  ["queueView"],
   ["format"],
   ["api"],
   ["schema"],

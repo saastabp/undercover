@@ -6,6 +6,8 @@
   --muted: color-mix(in srgb, var(--ink) 72%, transparent);
   --stripe: color-mix(in srgb, var(--ink) 4%, transparent);
   --hover: color-mix(in srgb, var(--ink) 10%, transparent);
+  /* How much of an unavailable button shows. */
+  --faded: 45%;
   --sea-green: #06d6a0;
   --marigold: #ffc145;
   --coral: #f78c6b;
@@ -125,12 +127,30 @@ a {
   gap: 16px;
 }
 
+/* Each count is a button that filters the list, and looks like the panel it
+   was. */
 .count {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
   justify-content: space-between;
+  width: 100%;
+  font-weight: inherit;
+  color: var(--ink);
+  text-align: inherit;
+}
+
+/* The rows' hover shade, mixed into the panel's color: --hover is see-through,
+   and would show the page behind the count. */
+.count:hover {
+  background: color-mix(in srgb, var(--ink) 10%, var(--panel));
+}
+
+/* The chosen count has a ring around it in the ink color, inside its edge so
+   nothing moves. */
+.count[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--ink);
 }
 
 .count-number {
@@ -197,6 +217,52 @@ td::before {
   border-radius: 8px;
   outline: 2px solid var(--cerulean);
   outline-offset: -2px;
+}
+
+.filter-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 0 0 16px;
+  font-weight: 700;
+}
+
+/* The paging bar sticks to the bottom of the screen while any of the list is
+   on it, so its controls never scroll off, as docs/BRAND.md asks. It sits
+   outside the list's panel, whose sideways scrolling would hold it in. Its
+   strip in the page's color hides the rows passing under it. */
+.pager {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding: 16px 0 12px;
+  background: var(--page);
+}
+
+.pager-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  padding-block: 12px;
+}
+
+.pager-bar label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+
+.pager-place {
+  margin: 0;
+}
+
+.pager-turns {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .badge {
@@ -350,7 +416,17 @@ button {
 }
 
 button:disabled {
-  opacity: 0.45;
+  opacity: var(--faded);
+  cursor: not-allowed;
+}
+
+/* A button marked aria-disabled keeps the keyboard's focus, so its focus ring
+   must show at full strength. It fades by mixing its colors into the panel's,
+   not by opacity, which would fade the ring too. On a panel it looks like a
+   disabled button. */
+button[aria-disabled="true"] {
+  color: color-mix(in srgb, var(--midnight) var(--faded), var(--panel));
+  background: color-mix(in srgb, var(--sea-green) var(--faded), var(--panel));
   cursor: not-allowed;
 }
 
@@ -609,6 +685,22 @@ button:focus-visible {
 
   .count-number {
     font-size: 1.25rem;
+  }
+
+  /* On a phone the paging bar takes two lines: the Show selector, then the
+     claims shown beside Prev and Next. Long numbers wrap within their place. */
+  .pager-bar {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 8px 12px;
+  }
+
+  .pager-bar label {
+    grid-column: 1 / -1;
+  }
+
+  .pager-turns button {
+    padding-inline: 10px;
   }
 
   .facts {

@@ -49,6 +49,13 @@ The pilot is built: all six phases of `docs/PLAN.md` are done. The harness (`doc
   - Smaller fixes: the run panel uses its `running` value, the instructions page's `Document` is `InstructionsDocument`, and the refresh intervals are `QUEUE_REFRESH_MS` and `CLAIM_REFRESH_MS`. `claimPageQueries.tsx`, a test helper, is now `ClaimPage.testUtils.tsx`.
   - `e2e/helpers.ts` holds the brand's colors (`BRAND`), the queue's refresh wait (`QUEUE_REFRESH`) and one `send()` for the requests the tests make in the agent's place.
   - `dashboard/src/layers.test.ts` checks the dashboard's layers, as `tests/test_layers.py` checks the backend's and the agent's.
+- **Phase 6, filters and pages on the queue.** The queue page can show one state's claims, and a page of them at a time:
+  - **The counts are filters.** Each of the five counts is a button. Choosing one shows only that state's claims and rings the count in the ink color. Choosing it again, or "Show all claims" on the line above the list, shows every claim. The line says which filter is on, as in "Waiting: 20 claims", or "No claims are in progress." when none match. The counts go on counting every claim.
+  - **Pages of 10, 25 or 50.** A paging bar below the list has a Show selector, the claims shown, as in "Showing 11–20 of 25", and Prev and Next. It sticks to the bottom of the screen while any of the list is on it, and on a phone it takes two lines. Changing the filter or the page size goes back to the first page, and Next or Prev brings the top of the list into view. Prev on the first page and Next on the last are marked unavailable with `aria-disabled`, so a press that reaches either end keeps the keyboard's focus on the button (Decision 17).
+  - **The view is in the address,** as in `#/?state=waiting&show=10&page=2`, so a reload, a bookmark or the browser's Back button shows the same claims. A value that makes no sense falls back to the default: every claim, 25 to a page, the first page. A claim's "Back to the queue" returns to the view it was opened from, and the header's Queue link opens the default view.
+  - **The dashboard does the filtering and paging,** from the claims it already fetches every 5 seconds; the API is unchanged (Decision 9). A refresh keeps the filter, and if the list shrinks below the page shown, it shows the last page.
+  - With the default view, the queue looks as it did before the phase, apart from the paging bar below the list: with the bar hidden, screenshots at 1400px and 360px in light and dark mode match those from before pixel for pixel.
+  - `dashboard/src/queueView.ts` reads the view from the address, writes it back and picks out the page shown, below `Queue.tsx` in the dashboard's layers. `e2e/queue.spec.ts` checks the paging bar stays on screen at 360, 768 and 1024px, and that the view survives a reload and a visit to a claim.
 
 ## The harness
 
@@ -89,8 +96,9 @@ Rechecked in the harness's two capped runs on 2026-12-06, which worked CLM-1001,
 
 Until these are fixed, a handler signing off a claim should check the working in the agent's reason, where the CLM-1008 slip shows.
 
-One more, about the harness rather than the decisions:
+Two more, about the harness and the dashboard rather than the decisions:
 
+- **The sign-off and payment button drops the keyboard's focus.** Found in Cleanup Phase 6. The button is `disabled` while its request runs, and a disabled button loses the focus, so for a moment nothing has a focus ring and a screen reader loses its place. On success the form is replaced anyway; after a failure the button comes back, but the focus doesn't. The queue's Prev and Next had the same fault, fixed with `aria-disabled` (`docs/PLAN_CLEANUP.md`, Decision 17).
 - **A killed agent leaves its claim in progress.** If the agent's process is killed mid-claim, or the backend is down when the run tries to release the claim, the claim stays `in_progress` and the run stays "Running" on the queue page. Nothing releases it, and the agent can't start it again. In development, `uv run -m backend.reset` is the only way out. A Ctrl-C isn't a kill: the run releases its claim as a failed run, with "The run was stopped by KeyboardInterrupt" as the reason. Durable state, on Week 2 Day 3, is where this gets fixed.
 
 ## How to run it

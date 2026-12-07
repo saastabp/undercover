@@ -15,6 +15,7 @@ import { DecisionPanel } from "./DecisionPanel";
 import { FailedRuns } from "./FailedRuns";
 import { date, label } from "./format";
 import { Amount, Facts, Panel, type Row } from "./Panel";
+import { DEFAULT_VIEW, viewHash, type QueueView } from "./queueView";
 import { Steps } from "./Steps";
 
 const CLAIM_REFRESH_MS = 2000;
@@ -38,8 +39,14 @@ async function load(claimId: string): Promise<Loaded> {
   return { claim, policy, history, steps };
 }
 
-/** One claim in full, with the decision at the top once there is one. */
-export function ClaimPage({ claimId }: Readonly<{ claimId: string }>) {
+/**
+ * One claim in full, with the decision at the top once there is one. Its
+ * back link returns to the view of the queue the claim was opened from.
+ */
+export function ClaimPage({
+  claimId,
+  queueView = DEFAULT_VIEW,
+}: Readonly<{ claimId: string; queueView?: QueueView }>) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
@@ -106,7 +113,7 @@ export function ClaimPage({ claimId }: Readonly<{ claimId: string }>) {
 
   return (
     <>
-      <a href="#/">← Back to the queue</a>
+      <a href={viewHash(queueView)}>← Back to the queue</a>
       {stale && (
         <p className="alert" role="alert">
           The backend isn't responding. The claim will update when it's back.

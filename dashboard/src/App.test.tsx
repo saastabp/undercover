@@ -79,6 +79,29 @@ it("opens a claim from the queue and goes back", async () => {
   expect(await screen.findByRole("link", { name: "CLM-1001" })).toBeDefined();
 });
 
+it("returns from a claim to the view of the queue it was opened from, while the header's Queue opens the default view", async () => {
+  renderAt("#/?state=waiting&show=10");
+  fireEvent.click(await screen.findByRole("link", { name: "CLM-1001" }));
+  await screen.findByRole("heading", { level: 1, name: "CLM-1001" });
+  const back = screen.getByRole("link", { name: "← Back to the queue" });
+  expect(back.getAttribute("href")).toBe("#/?state=waiting&show=10");
+  expect(navLink("Queue")[0]).toBe("#/");
+
+  fireEvent.click(back);
+  expect(await screen.findByText("Waiting: 1 claim")).toBeDefined();
+  expect(
+    screen
+      .getByRole("button", { name: "Waiting 1" })
+      .getAttribute("aria-pressed"),
+  ).toBe("true");
+});
+
+it("returns to the default view from a claim opened by its address", async () => {
+  renderAt("#/claims/CLM-1001");
+  const back = await screen.findByRole("link", { name: "← Back to the queue" });
+  expect(back.getAttribute("href")).toBe("#/");
+});
+
 it("shows the agent's instructions at #/instructions without loading the queue", async () => {
   const fetchMock = renderAt("#/instructions");
   expect(

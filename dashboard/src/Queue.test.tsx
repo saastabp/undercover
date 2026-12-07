@@ -9,6 +9,7 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import type { ClaimSummary } from "./api";
 import { Queue } from "./Queue";
+import { DEFAULT_VIEW } from "./queueView";
 import { CLAIM, RUN, serve, summaryOf } from "./testData";
 
 const NO_RUN = { "/api/runs/current": null };
@@ -59,7 +60,7 @@ const QUEUE: ClaimSummary[] = [
 /** Renders the queue with the backend serving QUEUE, and waits for it. */
 async function renderQueue() {
   serve({ "/api/claims": QUEUE, ...NO_RUN });
-  render(<Queue />);
+  render(<Queue view={DEFAULT_VIEW} />);
   await screen.findByRole("table");
 }
 
@@ -171,7 +172,7 @@ it("shows the agent's current run between the counts and the claims", async () =
 it("refreshes the claims and the current run every 5 seconds until it closes", async () => {
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
   serve({ "/api/claims": [row("CLM-1002", { status: "waiting" })], ...NO_RUN });
-  const { unmount } = render(<Queue />);
+  const { unmount } = render(<Queue view={DEFAULT_VIEW} />);
   await screen.findByRole("table");
 
   const refreshed = serve({
@@ -202,7 +203,7 @@ it("refreshes the claims and the current run every 5 seconds until it closes", a
 it("shows an alert while the backend is down, and keeps the last queue", async () => {
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
   backendDown();
-  render(<Queue />);
+  render(<Queue view={DEFAULT_VIEW} />);
   expect((await screen.findByRole("alert")).textContent).toBe(DOWN);
   expect(screen.getByText("Loading the queue…")).toBeDefined();
 

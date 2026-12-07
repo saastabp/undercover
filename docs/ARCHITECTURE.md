@@ -108,5 +108,6 @@ Inside the agent process, every HTTP call goes through `Api` in `agent/api.py`. 
 | Dashboard: queue and claim pages, for desktop, tablet and phone | `dashboard/src/` | Phase 4 |
 | Dashboard: steps, sign-off, payment confirmation, instructions | `dashboard/src/` | Phase 5; Harness Phase 3 shows both sets of instructions |
 | Dashboard: the current run's panel, the sections read, failed runs | `dashboard/src/` | Harness Phase 4; Cleanup Phase 5 moves the decision and failed runs panels out of `ClaimPage.tsx`, and every page's panels share `Panel.tsx` |
+| Dashboard: the queue's filters and pages, read from and written to the address, from the claims the queue already fetches | `dashboard/src/Queue.tsx`, `dashboard/src/queueView.ts` | Cleanup Phase 6 |
 | Dashboard's API client, its types taken from the generated `schema.ts` | `dashboard/src/api.ts` | Phase 4; Cleanup Phase 5 generates the types |
 | Playwright e2e tests on their own servers | `e2e/`, `playwright.config.ts` | Phases 4 and 5 |

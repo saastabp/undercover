@@ -133,7 +133,7 @@ The queue page shows every claim in one list today. That works for 25 claims, bu
 - A paging bar below the list holds:
   - a "Show" selector with 10, 25 and 50 per page;
   - the claims shown, such as "Showing 11–20 of 25";
-  - Prev and Next buttons, each disabled when there's no page that way.
+  - Prev and Next buttons, each marked unavailable with `aria-disabled` when there's no page that way (Decision 17).
 - The default is 25 (Decision 11), so today's 25 claims still fit on one page and the queue looks as it does now until someone changes it.
 - Changing the filter or the page size goes back to the first page.
 - Next and Prev bring the top of the list into view.
@@ -457,28 +457,34 @@ Success criteria:
 
 Success criteria:
 
-- [ ] vitest: choosing the Waiting count shows only waiting claims and marks that count as pressed. The line above the list says "Waiting: N claims" and has a "Show all claims" button. Choosing the count again, or Show all claims, shows every claim
-- [ ] vitest: the counts count every claim whatever the filter, and a filter that matches no claims says so
-- [ ] vitest: with 25 claims and 10 per page:
+- [x] vitest: choosing the Waiting count shows only waiting claims and marks that count as pressed. The line above the list says "Waiting: N claims" and has a "Show all claims" button. Choosing the count again, or Show all claims, shows every claim. *In `QueuePages.test.tsx`, which renders the whole `App` at an address, since the view lives there.*
+- [x] vitest: the counts count every claim whatever the filter, and a filter that matches no claims says so
+- [x] vitest: with 25 claims and 10 per page:
   - the first page shows claims 1 to 10 and "Showing 1–10 of 25", with Prev disabled;
   - Next twice shows claims 21 to 25, with Next disabled;
   - choosing 50 shows all 25 on one page, with both buttons disabled;
   - changing the filter or the page size goes back to the first page.
-- [ ] vitest: a refresh that moves claims out of the filtered state keeps the filter, and a page that no longer exists moves back to the last one
-- [ ] vitest (`queueView.ts`): a view written to the address reads back the same. `state=open`, `show=7`, `page=0` and `page=x` each fall back to the default
-- [ ] vitest: the claim page's back link returns to the view last shown, and the header's Queue link opens the default view
-- [ ] vitest: `layers.test.ts` passes with `queueView` in its layer and `App` passing the view down to `ClaimPage`
-- [ ] e2e at 360, 768 and 1024px, with 10 per page:
+
+  *"Disabled" is `aria-disabled` (Decision 17), and a further test checks that a press on Prev at the first page, or Next at the last, changes nothing.*
+- [x] vitest: a refresh that moves claims out of the filtered state keeps the filter, and a page that no longer exists moves back to the last one
+- [x] vitest (`queueView.ts`): a view written to the address reads back the same. `state=open`, `show=7`, `page=0` and `page=x` each fall back to the default. *So do `page=-1`, `page=1.5`, an empty address and `#/nowhere`; a value that makes no sense leaves the others as they are.*
+- [x] vitest: the claim page's back link returns to the view last shown, and the header's Queue link opens the default view. *In `App.test.tsx`, with a claim opened by its address going back to the default view.*
+- [x] vitest: `layers.test.ts` passes with `queueView` in its layer and `App` passing the view down to `ClaimPage`
+- [x] e2e at 360, 768 and 1024px, with 10 per page:
   - the paging bar is on screen with the list scrolled to its top, to its middle and to its end;
   - Next and Prev change the claims shown;
   - neither the page nor any panel scrolls sideways.
-- [ ] e2e: a filter and a page survive a reload, and survive opening a claim and going back to the queue
-- [ ] Playwright MCP, in light and dark mode at 1400px and 360px, with screenshots in `.playwright-mcp/`:
+
+  *Each test also checks that Next and Prev bring the top of the list into view; with that taken out of `Queue.tsx`, the phone's test failed, then passed once it was put back. A further test checks that Next and Prev keep the keyboard's focus at the last page and the first. The first full run caught a race in that test, a key pressed before the new page was drawn, so each press now waits for the page; the file then passed five runs over.*
+- [x] e2e: a filter and a page survive a reload, and survive opening a claim and going back to the queue. *The test also checks that choosing a count doesn't move the page.*
+- [x] Playwright MCP, in light and dark mode at 1400px and 360px, with screenshots in `.playwright-mcp/`:
   - the counts look as they did before the phase, apart from the chosen count's ring;
   - the paging bar follows the brand;
   - with the default view, the queue looks as it did before the phase, apart from the paging bar.
-- [ ] Playwright MCP: the counts, the Show selector, Prev and Next can each be reached with Tab, show a visible focus ring, and work with Enter or Space
-- [ ] `npm run check` passes, with vitest coverage of 80% or more
+
+  *With the paging bar hidden, the default queue, counts included, matches Phase 5's screenshots pixel for pixel in all four. A decided claim and a claim left for a handler match too. On a phone the bar first wrapped onto three lines; it's now a grid of two. The screenshots, filtered and paged views included, are in `.playwright-mcp/phase6/`.*
+- [x] Playwright MCP: the counts, the Show selector, Prev and Next can each be reached with Tab, show a visible focus ring, and work with Enter or Space. *Each shows the 2px Cerulean ring. The check found the focus dropping when Next reached the last page, which led to Decision 17; the ring on the faded Next now shows at full strength in both modes.*
+- [x] `npm run check` passes, with vitest coverage of 80% or more. *171 Python tests; 131 vitest tests at 99.69% of statements, the one line left being the scroll that only a browser can run, which the e2e tests check; 22 e2e tests.*
 
 ## Phase 7: the conventions and handover
 
@@ -544,10 +550,15 @@ Building Phase 5 turned up two more, decided on 2026-12-07.
 15. **ESLint and prettier skip the generated `schema.ts`.** As generated, it fails prettier, and once formatted it still has 44 ESLint errors, such as an index signature where the rules want `Record`, and 1,765 lines against the 500-line limit. None is a fault anyone can fix: the next `npm run api:types` would bring them back. So `eslint.config.js` and `.prettierignore` leave it out, each with a comment saying why. `tsc` still type-checks it, and `npm run check:ts` fails if it's out of date. This is the one file excluded from the rules, and the reason is that no one writes it.
 16. **An override lets `openapi-typescript` use TypeScript 6.** `openapi-typescript` 7.13 declares a peer dependency on TypeScript 5, so `npm install` refuses it next to the project's TypeScript 6.0.3. It works under TypeScript 6: the types it generates pass `tsc`, and its `--check` catches a stale file. An override in `package.json`, scoped to `openapi-typescript` alone, points it at the project's TypeScript, so there's one TypeScript in `node_modules`. The alternatives were worse: installing with `--legacy-peer-deps` turns the check off for every package, and going back to TypeScript 5 would downgrade the whole dashboard for a dev tool. When `openapi-typescript` declares TypeScript 6, the override can go.
 
+Building Phase 6 turned up one more, decided on 2026-12-07.
+
+17. **Prev and Next are marked `aria-disabled`, not `disabled`.** With the `disabled` attribute, pressing Next onto the last page disables the button the keyboard's focus is on, and the browser drops the focus to the page itself: no focus ring shows, and a screen reader loses its place. Prev onto the first page does the same. Marked `aria-disabled`, the button keeps the focus, looks and is announced as unavailable, and a press on it does nothing; that also covers a refresh that removes the page while Next has the focus. The button fades by mixing its colors into the panel's, not by opacity, so its focus ring shows at full strength. The alternatives were to move the focus to the other button at either end, which a refresh could still defeat, or to leave the focus drop as a known issue.
+
 ## Not in this plan
 
 - **Route docstrings in NumPy style,** withdrawn for the reason given in Decision 8.
 - **Surviving a killed process.** Phase 1 lists it under Known issues. Durable state is Week 2 Day 3's brief.
 - **Working claims in parallel,** which is Week 2 Day 4's brief.
 - **Sorting the queue, searching it, and choosing several states at once.** These weren't asked for, and Decision 10 explains the last.
+- **The sign-off and payment button's focus.** It's `disabled` while its request runs, so it drops the keyboard's focus as Decision 17 describes. On success the form is replaced anyway; after a failure the button comes back, but the focus doesn't. Phase 6 found it, and `docs/STATUS.md` lists it under Known issues.
 - **The pilot's Known issues about decisions,** such as payouts worked out wrong. They're about what the agent decides, not how the code is organized, so they stay listed in `docs/STATUS.md`.
