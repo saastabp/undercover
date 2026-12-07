@@ -14,12 +14,13 @@ const moment = new Intl.DateTimeFormat("en-US", {
 });
 const clock = new Intl.DateTimeFormat("en-US", { timeStyle: "medium" });
 
-/** The states in the order a claim moves through them. */
+/** The states in the order a claim moves through them, then the one it can fall out to. */
 export const STATUSES: Status[] = [
   "waiting",
   "in_progress",
   "waiting_for_signoff",
   "decided",
+  "left_for_handler",
 ];
 
 export const STATUS_LABELS: Record<Status, string> = {
@@ -27,6 +28,7 @@ export const STATUS_LABELS: Record<Status, string> = {
   in_progress: "In progress",
   waiting_for_signoff: "Waiting for sign-off",
   decided: "Decided",
+  left_for_handler: "Left for a handler",
 };
 
 export const DECISION_LABELS: Record<DecisionKind, string> = {

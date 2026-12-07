@@ -128,7 +128,7 @@ The brief: "Before it finishes, the agent checks that it has not missed a waitin
   - In progress: Marigold
   - Done: Sea Green
   - Left for a handler: Raspberry
-- **A fifth state, Left for a handler,** gets its own count, badge and queue card. Its claim page says the agent couldn't work it and lists its failed runs, each with its time and reason. There's no handler action for it yet; see the questions below.
+- **A fifth state, Left for a handler,** gets its own count, badge and queue card. Its claim page says the agent couldn't work it and lists its failed runs, each with its time and reason. There's no handler action for it yet; see the decisions below.
 - **The claim page** labels `read` steps as "Read" and lists the sections read in the decision panel.
 - **Every view works at 360, 768 and 1024px.** The e2e screen tests cover the new panel and state.
 
@@ -252,17 +252,17 @@ What changes. Everything else stays as `docs/STATUS.md` lists it. Every operatio
 
 Success criteria:
 
-- [ ] Tests cover the new moves: a claim's first release puts it back in `waiting`, its second moves it to `left_for_handler`, and `start_claim` on a claim left for a handler returns 409. `get_claim` lists both failed runs with their reasons
-- [ ] Tests show that `record_decision` and `pay_claim` still refuse a second decision or payment on a claim that has been released and started again
-- [ ] `curl localhost:8000/api/documents/claims_manual/sections` lists the manual's 14 headings, and `…/policy_wording/sections` lists the wording's 12
-- [ ] `curl localhost:8000/api/documents/claims_manual/sections/9` returns "9. Repeat claims" and its text, and section 15 returns 404. An unknown document returns 404
-- [ ] `curl "localhost:8000/api/documents/search?query=monkey"` returns manual section 7 with the line about wild animals
-- [ ] Tests of runs: `start_run`, then two `write_todos` calls, then `get_current_run` returns the second list in order. `end_run` stores the summary and the end time. A later `write_todos` or a second `end_run` returns 409. A second run started becomes the current run
-- [ ] `get_current_run` returns `null` before any run
-- [ ] `curl localhost:8000/openapi.json`: every new operation has an `operationId` and a summary, and no parameter or body field is optional
-- [ ] The backend's log shows the to-do write, the run's start and end, both failed runs and the move to `left_for_handler`, each with its request ID
-- [ ] vitest: a `left_for_handler` claim shows its badge on the queue and its count
-- [ ] `npm run check` passes
+- [x] Tests cover the new moves: a claim's first release puts it back in `waiting`, its second moves it to `left_for_handler`, and `start_claim` on a claim left for a handler returns 409. `get_claim` lists both failed runs with their reasons
+- [x] Tests show that `record_decision` and `pay_claim` still refuse a second decision or payment on a claim that has been released and started again
+- [x] `curl localhost:8000/api/documents/claims_manual/sections` lists the manual's 14 headings, and `…/policy_wording/sections` lists the wording's 12
+- [x] `curl localhost:8000/api/documents/claims_manual/sections/9` returns "9. Repeat claims" and its text, and section 15 returns 404. An unknown document returns 404
+- [x] `curl "localhost:8000/api/documents/search?query=monkey"` returns manual section 7 with the line about wild animals. (Changed during Phase 1: the first check showed an excerpt cut mid-word, so a long line is now cut at word boundaries around the match.)
+- [x] Tests of runs: `start_run`, then two `write_todos` calls, then `get_current_run` returns the second list in order. `end_run` stores the summary and the end time. A later `write_todos` or a second `end_run` returns 409. A second run started becomes the current run
+- [x] `get_current_run` returns `null` before any run
+- [x] `curl localhost:8000/openapi.json`: every new operation has an `operationId` and a summary, and no parameter or body field is optional
+- [x] The backend's log shows the to-do write, the run's start and end, both failed runs and the move to `left_for_handler`, each with its request ID. (Checked on a backend with a scratch database, so the dev database wasn't changed.)
+- [x] vitest: a `left_for_handler` claim shows its badge on the queue and its count. (Changed during Phase 1: the e2e landscape-tablet test found five counts too wide for one row at 1024px. Below 1200px they now sit three to a row; below 1000px, two to a row as before.)
+- [x] `npm run check` passes
 
 ## Phase 2: the claim agent looks things up
 
@@ -354,12 +354,12 @@ Success criteria:
 - [ ] `docs/ARCHITECTURE.md` matches the finished code, and its mermaid diagram renders
 - [ ] `npm run check` passes in full
 
-## Questions for you
+## Decisions confirmed
 
-The brief doesn't settle these. Each has my recommendation, which the plan follows unless you say otherwise.
+The brief didn't settle these. The recommendations were accepted on 2026-12-06, and the plan follows them.
 
-1. **What a handler does with a claim left for a handler.** The brief says such a claim "is left for a handler" but asks for no handler action. My recommendation: build only the state and what the dashboard shows for it. Deciding the claim by hand, or sending it back to the queue, would be a new feature to brief separately. Until then, `uv run -m backend.reset` is the only way out of the state in development.
-2. **Failed runs count across runs, not per run.** A claim that failed once yesterday and fails again today is left for a handler. That's my reading of "a claim that fails twice". The alternative, counting per run, would let a claim fail forever across runs.
+1. **A claim left for a handler gets no handler action in this build.** The brief says such a claim "is left for a handler" but asks for no handler action. This build adds only the state and what the dashboard shows for it. Deciding the claim by hand, or sending it back to the queue, would be a new feature to brief separately. Until then, `uv run -m backend.reset` is the only way out of the state in development.
+2. **Failed runs count across runs, not per run.** A claim that failed once yesterday and fails again today is left for a handler. That's the reading of "a claim that fails twice". Counting per run would let a claim fail forever across runs.
 3. **A named claim skips the queue agent.** `uv run -m agent CLM-1001` runs the claim agent directly, with no to-do list and no run on the queue page. A run of one claim through the queue agent would add a model call and a to-do list of one, for no benefit.
 4. **`GET /api/policy-wording` is removed.** Nothing uses it once the claim agent reads sections. Keeping it would leave a way to hand the agent the whole document.
 

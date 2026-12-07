@@ -1,6 +1,10 @@
 # Status
 
-The pilot is built: all six phases of `docs/PLAN.md` are done. `docs/ARCHITECTURE.md` maps the components and how control passes between them.
+The pilot is built: all six phases of `docs/PLAN.md` are done. The harness (`docs/PLAN_HARNESS.md`) is being built: Phase 1 of 5 is done. `docs/ARCHITECTURE.md` maps the components and how control passes between them.
+
+## The harness, so far
+
+- **Phase 1, failed runs, documents and runs in the backend.** A run that ends without a decision is recorded as a failed run, with its thread ID and reason, and `release_claim` now takes both. A claim's first failed run puts it back in `waiting`. Its second leaves it in a fifth state, `left_for_handler`, which the agent can't start again. `get_claim` lists a claim's failed runs. The dashboard shows Left for a handler as a Raspberry badge with its own count. The five counts sit in one row at full width, three to a row below 1200px and two below 1000px. The backend now splits the policy wording and the claims manual into their numbered sections. It can list them, read one, and search both for a word or phrase, returning each match's lines cut at word boundaries. It also keeps runs of the queue agent (`backend/runs.py`), each with a cap, a to-do list replaced whole on each write, and a summary when it ends. Every new operation logs its key steps with the request ID. The new tables are created when the backend starts, so the dev database needs no reset.
 
 ## Built
 
@@ -52,8 +56,15 @@ The database is `backend/undercover.db`, created and seeded the first time the b
 | `GET /api/policy-wording` | `get_policy_wording` |
 | `GET /api/instructions` | `get_instructions` |
 | `GET /api/handlers` | `list_handlers` |
+| `GET /api/documents/{document}/sections` | `list_sections` |
+| `GET /api/documents/{document}/sections/{section}` | `read_section` |
+| `GET /api/documents/search?query=…` | `search_documents` |
+| `POST /api/runs` | `start_run` |
+| `PUT /api/runs/{run_id}/todos` | `write_todos` |
+| `POST /api/runs/{run_id}/end` | `end_run` |
+| `GET /api/runs/current` | `get_current_run` |
 | `POST /api/claims/{claim_id}/start` | `start_claim` |
-| `POST /api/claims/{claim_id}/release` | `release_claim` |
+| `POST /api/claims/{claim_id}/release` | `release_claim`: records a failed run, with its thread ID and reason |
 | `POST /api/claims/{claim_id}/steps` | `record_step` |
 | `GET /api/claims/{claim_id}/steps` | `list_steps` |
 | `POST /api/claims/{claim_id}/decision` | `record_decision` |

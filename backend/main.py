@@ -7,11 +7,12 @@ import time
 import uuid
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
+from dataclasses import asdict
 from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Any, Literal, Self
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.exception_handlers import (
     http_exception_handler,
     request_validation_exception_handler,
@@ -24,7 +25,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import RequestResponseEndpoint
 from starlette.routing import Match
 
-from backend import claims, logs
+from backend import claims, documents, logs, runs
 from backend.db import DATA_DIR, cents, connect, init_db, setting
 
 logging.basicConfig(
@@ -42,6 +43,39 @@ ORDER BY handler_id
 """
 
 Money = Annotated[Decimal, Field(ge=0, decimal_places=2)]
+
+
+class ReleaseIn(BaseModel):
+    """A failed run on a claim, which releases the claim."""
+
+    thread_id: str = Field(min_length=1, description="The run that failed.")
+    reason: str = Field(min_length=1, description="Why it failed.")
+
+
+class RunIn(BaseModel):
+    """A run of the queue agent, capped at a number of claims."""
+
+    run_id: str = Field(min_length=1, description="The run's ID.")
+    cap: int = Field(ge=1, description="The most claims the run may start.")
+
+
+class TodoIn(BaseModel):
+    """One item on a run's to-do list."""
+
+    content: str = Field(min_length=1, description="What is to be done.")
+    status: Literal["to_do", "in_progress", "done", "left_for_handler"]
+
+
+class TodosIn(BaseModel):
+    """A run's whole to-do list, in order."""
+
+    todos: list[TodoIn]
+
+
+class EndRunIn(BaseModel):
+    """The end of a run, with its summary for the handlers."""
+
+    summary: str = Field(min_length=1, description="The summary for the handlers.")
 
 
 class StepIn(BaseModel):
@@ -334,9 +368,9 @@ def start_claim(claim_id: str, db: Db) -> dict[str, Any]:
 
 
 @app.post("/api/claims/{claim_id}/release", operation_id="release_claim")
-def release_claim(claim_id: str, db: Db) -> dict[str, Any]:
-    """Return a claim in progress to the queue, without a decision."""
-    claims.release_claim(db, claim_id)
+def release_claim(claim_id: str, body: ReleaseIn, db: Db) -> dict[str, Any]:
+    """Record a failed run; the claim is queued again, or left for a handler."""
+    claims.release_claim(db, claim_id, body.thread_id, body.reason)
     return _claim(db, claim_id)
 
 
@@ -435,3 +469,71 @@ def list_handlers(db: Db) -> list[dict[str, Any]]:
         {**dict(row), "can_approve_over_limit": bool(row["can_approve_over_limit"])}
         for row in db.execute(HANDLERS_SQL)
     ]
+
+
+@app.get("/api/documents/search", operation_id="search_documents")
+def search_documents(
+    query: Annotated[str, Query(min_length=2, description="A word or phrase.")],
+) -> list[dict[str, Any]]:
+    """Find the sections of the wording and the manual that mention a phrase."""
+    return documents.search(query)
+
+
+@app.get("/api/documents/{document}/sections", operation_id="list_sections")
+def list_sections(document: str) -> list[dict[str, Any]]:
+    """List the sections of the policy wording or the claims manual."""
+    return [
+        {"section": found.section, "heading": found.heading}
+        for found in _sections(document)
+    ]
+
+
+@app.get("/api/documents/{document}/sections/{section}", operation_id="read_section")
+def read_section(document: str, section: int) -> dict[str, Any]:
+    """Read one section of the policy wording or the claims manual."""
+    for found in _sections(document):
+        if found.section == section:
+            return asdict(found)
+    raise _not_found("Section", f"{section} of {document}")
+
+
+@app.post("/api/runs", operation_id="start_run")
+def start_run(body: RunIn, db: Db) -> dict[str, Any]:
+    """Start a run of the queue agent, capped at a number of claims."""
+    runs.start_run(db, body.run_id, body.cap)
+    return _run(db, body.run_id)
+
+
+@app.put("/api/runs/{run_id}/todos", operation_id="write_todos")
+def write_todos(run_id: str, body: TodosIn, db: Db) -> dict[str, Any]:
+    """Replace a running run's to-do list."""
+    runs.write_todos(db, run_id, [(todo.content, todo.status) for todo in body.todos])
+    return _run(db, run_id)
+
+
+@app.post("/api/runs/{run_id}/end", operation_id="end_run")
+def end_run(run_id: str, body: EndRunIn, db: Db) -> dict[str, Any]:
+    """End a run with its summary for the handlers."""
+    runs.end_run(db, run_id, body.summary)
+    return _run(db, run_id)
+
+
+@app.get("/api/runs/current", operation_id="get_current_run")
+def get_current_run(db: Db) -> dict[str, Any] | None:
+    """Get the latest run started, with its to-do list, or null before any run."""
+    return runs.current_run(db)
+
+
+def _sections(document: str) -> list[documents.Section]:
+    """Split a document into its sections, or raise a 404."""
+    if document not in documents.DOCUMENTS:
+        raise _not_found("Document", document)
+    return documents.sections(document)
+
+
+def _run(db: sqlite3.Connection, run_id: str) -> dict[str, Any]:
+    """Get a run with its to-do list, or raise a 404."""
+    run = runs.get_run(db, run_id)
+    if run is None:
+        raise _not_found("Run", run_id)
+    return run

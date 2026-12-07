@@ -18,6 +18,9 @@ WAITING = "waiting"
 IN_PROGRESS = "in_progress"
 WAITING_FOR_SIGNOFF = "waiting_for_signoff"
 DECIDED = "decided"
+LEFT_FOR_HANDLER = "left_for_handler"
+# A claim whose runs fail this many times is left for a handler.
+MAX_FAILED_RUNS = 2
 
 QUEUE_SQL = """
 SELECT c.claim_id, c.submitted_on, json_extract(cu.data, '$.name') AS customer_name,
@@ -59,10 +62,16 @@ FROM steps
 WHERE claim_id = ?
 ORDER BY step_id
 """
+FAILED_RUNS_SQL = """
+SELECT thread_id, reason, failed_at
+FROM failed_runs
+WHERE claim_id = ?
+ORDER BY failure_id
+"""
 
 
 class ClaimError(Exception):
-    """A request that the claim rules refuse.
+    """A request that the rules refuse, for a claim or for a run.
 
     Parameters
     ----------
@@ -165,7 +174,8 @@ def get_claim(db: sqlite3.Connection, claim_id: str) -> dict[str, Any] | None:
     -------
     dict[str, Any] or None
         The claim, or None if there is no such claim. Its decision, sign-off and
-        payment are each None until they exist.
+        payment are each None until they exist. Its failed runs are listed
+        oldest first.
     """
     row = db.execute(CLAIM_SQL, (claim_id,)).fetchone()
     if row is None:
@@ -173,6 +183,7 @@ def get_claim(db: sqlite3.Connection, claim_id: str) -> dict[str, Any] | None:
     decision = db.execute(DECISION_SQL, (claim_id,)).fetchone()
     sign_off = db.execute(SIGN_OFF_SQL, (claim_id,)).fetchone()
     payment = db.execute(PAYMENT_SQL, (claim_id,)).fetchone()
+    failed_runs = [dict(r) for r in db.execute(FAILED_RUNS_SQL, (claim_id,))]
     return {
         "claim_id": row["claim_id"],
         "policy_id": row["policy_id"],
@@ -192,6 +203,7 @@ def get_claim(db: sqlite3.Connection, claim_id: str) -> dict[str, Any] | None:
         "sign_off": _sign_off(sign_off),
         "payment": _payment(payment),
         "payment_state": payment_state(payment is not None, sign_off is not None),
+        "failed_runs": failed_runs,
     }
 
 
@@ -254,8 +266,14 @@ def start_claim(db: sqlite3.Connection, claim_id: str) -> None:
         move(db, claim_id, WAITING, IN_PROGRESS)
 
 
-def release_claim(db: sqlite3.Connection, claim_id: str) -> None:
-    """Return a claim in progress to the queue, when a run ends without a decision.
+def release_claim(
+    db: sqlite3.Connection, claim_id: str, thread_id: str, reason: str
+) -> None:
+    """Record a failed run on a claim in progress, and release the claim.
+
+    A run fails when it ends without a decision. After its first failed run the
+    claim goes back to the queue to be tried again. After its second it is left
+    for a handler.
 
     Parameters
     ----------
@@ -263,14 +281,35 @@ def release_claim(db: sqlite3.Connection, claim_id: str) -> None:
         An open connection.
     claim_id : str
         The claim's ID.
+    thread_id : str
+        The run that failed.
+    reason : str
+        Why it failed, such as the error it failed with.
 
     Raises
     ------
     ClaimError
         404 if there is no such claim, or 409 if it isn't in progress.
     """
+    failed_before = db.execute(
+        "SELECT COUNT(*) FROM failed_runs WHERE claim_id = ?", (claim_id,)
+    ).fetchone()[0]
+    failures = failed_before + 1
+    to_status = LEFT_FOR_HANDLER if failures >= MAX_FAILED_RUNS else WAITING
     with db:
-        move(db, claim_id, IN_PROGRESS, WAITING)
+        move(db, claim_id, IN_PROGRESS, to_status)
+        db.execute(
+            "INSERT INTO failed_runs (claim_id, thread_id, reason, failed_at) "
+            "VALUES (?, ?, ?, ?)",
+            (claim_id, thread_id, reason, _now()),
+        )
+    logger.info(
+        "claim.run_failed request_id=%s claim_id=%s thread_id=%s failed_runs=%s",
+        logs.request_id.get(),
+        claim_id,
+        thread_id,
+        failures,
+    )
 
 
 def record_step(

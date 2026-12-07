@@ -62,20 +62,67 @@ def test_start_moves_a_waiting_claim_into_progress(client):
     assert again.json() == {"detail": "Claim CLM-1001 is in_progress, not waiting"}
 
 
+def release(client, claim_id, thread_id, reason="The run ended without a decision"):
+    return client.post(
+        f"/api/claims/{claim_id}/release",
+        json={"thread_id": thread_id, "reason": reason},
+    )
+
+
 def test_release_returns_a_claim_in_progress_to_the_queue(client):
     start(client, "CLM-1001")
-    response = client.post("/api/claims/CLM-1001/release")
+    response = release(client, "CLM-1001", "t-1")
     assert response.json()["status"] == "waiting"
-    again = client.post("/api/claims/CLM-1001/release")
+    again = release(client, "CLM-1001", "t-1")
     assert again.status_code == 409
     assert again.json() == {"detail": "Claim CLM-1001 is waiting, not in_progress"}
+
+
+def test_a_claim_whose_second_run_fails_is_left_for_a_handler(client):
+    start(client, "CLM-1001")
+    first = release(client, "CLM-1001", "t-1").json()
+    assert first["status"] == "waiting"
+    start(client, "CLM-1001")
+    second = release(client, "CLM-1001", "t-2", "The run failed with ReadTimeout")
+    claim = second.json()
+    assert claim["status"] == "left_for_handler"
+    assert [(run["thread_id"], run["reason"]) for run in claim["failed_runs"]] == [
+        ("t-1", "The run ended without a decision"),
+        ("t-2", "The run failed with ReadTimeout"),
+    ]
+    assert all(run["failed_at"] for run in claim["failed_runs"])
+    refused = start(client, "CLM-1001")
+    assert refused.status_code == 409
+    assert refused.json() == {
+        "detail": "Claim CLM-1001 is left_for_handler, not waiting"
+    }
+    row = next(
+        c for c in client.get("/api/claims").json() if c["claim_id"] == "CLM-1001"
+    )
+    assert row["status"] == "left_for_handler"
+
+
+def test_a_claim_tried_again_is_still_decided_and_paid_once(client):
+    start(client, "CLM-1001")
+    release(client, "CLM-1001", "t-1")
+    assert approve(client, "CLM-1001", 420).json()["status"] == "decided"
+    assert pay(client, "CLM-1001", 420).status_code == 200
+    assert decide(client, "CLM-1001", "approve", 420).status_code == 409
+    assert pay(client, "CLM-1001", 420).status_code == 409
+    assert release(client, "CLM-1001", "t-2").status_code == 409
+    assert payment_count("CLM-1001") == 1
+    with closing(db.connect()) as conn:
+        decisions = conn.execute(
+            "SELECT COUNT(*) FROM decisions WHERE claim_id = 'CLM-1001'"
+        ).fetchone()[0]
+    assert decisions == 1
 
 
 @pytest.mark.parametrize(
     ("path", "body"),
     [
         ("start", None),
-        ("release", None),
+        ("release", {"thread_id": "t-1", "reason": "Failed"}),
         ("steps", {"thread_id": "t-1", "kind": "note", "detail": "Started"}),
         (
             "decision",
@@ -347,4 +394,25 @@ def test_the_rules_log_each_key_operation(client, caplog):
         "handler_id=HND-02 allowed=True reason=can_approve_over_limit",
         "payment.recorded request_id=req-7 claim_id=CLM-1008 amount_cents=125000 "
         "authorized_by=HND-02",
+    ]
+
+
+def test_failed_runs_are_logged(client, caplog):
+    caplog.set_level(logging.INFO)
+    headers = {"X-Request-ID": "req-8"}
+    body = {"thread_id": "t-1", "reason": "Failed"}
+    for _ in range(2):
+        client.post("/api/claims/CLM-1001/start", headers=headers)
+        client.post("/api/claims/CLM-1001/release", headers=headers, json=body)
+    messages = [r.getMessage() for r in caplog.records if r.name == "undercover.claims"]
+    assert messages == [
+        "claim.status request_id=req-8 claim_id=CLM-1001 from=waiting to=in_progress",
+        "claim.status request_id=req-8 claim_id=CLM-1001 from=in_progress to=waiting",
+        "claim.run_failed request_id=req-8 claim_id=CLM-1001 thread_id=t-1 "
+        "failed_runs=1",
+        "claim.status request_id=req-8 claim_id=CLM-1001 from=waiting to=in_progress",
+        "claim.status request_id=req-8 claim_id=CLM-1001 from=in_progress "
+        "to=left_for_handler",
+        "claim.run_failed request_id=req-8 claim_id=CLM-1001 thread_id=t-1 "
+        "failed_runs=2",
     ]

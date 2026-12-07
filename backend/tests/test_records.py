@@ -109,6 +109,7 @@ def test_get_claim_in_full(client):
     assert claim["sign_off"] is None
     assert claim["payment"] is None
     assert claim["payment_state"] is None
+    assert claim["failed_runs"] == []
 
 
 @pytest.mark.parametrize(

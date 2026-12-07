@@ -23,6 +23,8 @@ flowchart TB
   subgraph backend["Backend process: uvicorn"]
     routes["API routes<br/>backend/main.py"]
     claims["Claim reads and rules<br/>backend/claims.py"]
+    runs["Runs and to-do lists<br/>backend/runs.py"]
+    documents["Wording and manual sections<br/>backend/documents.py"]
     sqlite[("SQLite, in-process<br/>backend/db.py")]
   end
 
@@ -41,8 +43,11 @@ flowchart TB
   dashboard -->|"fetch /api: reads, polling, sign_off, confirm_payment"| proxy
   proxy -->|HTTP| routes
   routes -->|function call| claims
+  routes -->|function call| runs
+  routes -->|function call| documents
   routes -->|SQL| sqlite
   claims -->|SQL| sqlite
+  runs -->|SQL| sqlite
 
   cli -->|"HTTP: list_claims"| routes
   cli -->|"function call, one claim at a time"| runner
@@ -67,6 +72,9 @@ flowchart TB
 | API routes: the write operations | `backend/main.py` | Phase 2 |
 | Claim reads | `backend/claims.py` | Phase 1 |
 | Claim rules: states, decisions, payments, sign-off, payment confirmation | `backend/claims.py` | Phase 2 |
+| Claim rules: failed runs, left for a handler | `backend/claims.py` | Harness Phase 1 |
+| Runs and to-do lists | `backend/runs.py` | Harness Phase 1 |
+| Wording and manual sections: list, read, search | `backend/documents.py` | Harness Phase 1 |
 | SQLite: tables, seed, connections | `backend/db.py` | Phase 1 |
 | Reset | `backend/reset.py` | Phase 1 |
 | Vite `/api` proxy | `dashboard/vite.config.ts` | the skeleton |

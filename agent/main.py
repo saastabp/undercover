@@ -273,14 +273,40 @@ def steps_of(message: BaseMessage) -> list[tuple[str, str]]:
     return []
 
 
+def released(reason: str, status: str) -> str:
+    """Say why a run failed and where that leaves its claim.
+
+    Parameters
+    ----------
+    reason : str
+        Why the run failed.
+    status : str
+        The claim's status after its release: ``waiting`` or ``left_for_handler``.
+
+    Returns
+    -------
+    str
+        The note recorded on the claim.
+
+    Examples
+    --------
+    >>> released("The run ended without a decision", "waiting")
+    'The run ended without a decision. The claim is back in the queue.'
+    """
+    if status == "left_for_handler":
+        return f"{reason}. The claim has failed twice, so it is left for a handler."
+    return f"{reason}. The claim is back in the queue."
+
+
 def run(
     claim_id: str, thread_id: str, llm: BaseChatModel | None = None
 ) -> dict[str, Any]:
     """Work one claim: start it, let the agent decide it, and record every step.
 
-    If the run ends without a decision, or fails, the claim goes back to the queue.
-    Either way, its last step is a note saying the run ended, which tells the
-    dashboard to stop refreshing the claim.
+    If the run ends without a decision, or fails, the backend records the failed
+    run and releases the claim: back to the queue after its first failed run, or
+    left for a handler after its second. Either way, its last step is a note
+    saying the run ended, which tells the dashboard to stop refreshing the claim.
 
     Parameters
     ----------
@@ -308,6 +334,7 @@ def run(
     started = api.call("POST", f"{path}/start")
     if started.is_client_error:
         raise ClaimUnavailableError(started.json()["detail"])
+    reason = "The run ended without a decision"
     try:
         instructions = api.call("GET", "/api/instructions").json()["text"]
         agent = create_agent(
@@ -316,16 +343,15 @@ def run(
         _record(api, claim_id, "note", f"Run {thread_id} started")
         for kind, detail in _steps(agent, claim_id, thread_id):
             _record(api, claim_id, kind, detail)
+    except Exception as error:
+        reason = f"The run failed with {type(error).__name__}: {error}"
+        raise
     finally:
         claim = api.call("GET", path).json()
         if claim["status"] == "in_progress":
-            _record(
-                api,
-                claim_id,
-                "note",
-                "The run ended without a decision, so the claim is back in the queue",
-            )
-            claim = api.call("POST", f"{path}/release").json()
+            body = {"thread_id": thread_id, "reason": reason}
+            claim = api.call("POST", f"{path}/release", body).json()
+            _record(api, claim_id, "note", released(reason, claim["status"]))
         _record(api, claim_id, "note", f"Run {thread_id} ended")
     logger.info(
         "agent.run.end claim_id=%s thread_id=%s status=%s decision=%s duration_ms=%.1f",

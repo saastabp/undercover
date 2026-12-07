@@ -1,5 +1,9 @@
 export type Status =
-  "waiting" | "in_progress" | "waiting_for_signoff" | "decided";
+  | "waiting"
+  | "in_progress"
+  | "waiting_for_signoff"
+  | "decided"
+  | "left_for_handler";
 export type DecisionKind = "approve" | "decline" | "refer";
 export type PaymentState = "paid" | "to_confirm";
 
@@ -48,6 +52,12 @@ export interface Payment {
   paid_at: string;
 }
 
+export interface FailedRun {
+  thread_id: string;
+  reason: string;
+  failed_at: string;
+}
+
 export interface Claim {
   claim_id: string;
   policy_id: string;
@@ -67,6 +77,7 @@ export interface Claim {
   sign_off: SignOff | null;
   payment: Payment | null;
   payment_state: PaymentState | null;
+  failed_runs: FailedRun[];
 }
 
 export interface PlanLimits {

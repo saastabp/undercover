@@ -51,6 +51,7 @@ const QUEUE: ClaimSummary[] = [
   row("CLM-1002", { status: "in_progress" }),
   row("CLM-1006", { status: "waiting" }),
   row("CLM-1020", { status: "waiting" }),
+  row("CLM-1007", { status: "left_for_handler" }),
 ];
 
 /** Renders the queue with the backend serving QUEUE, and waits for it. */
@@ -102,6 +103,7 @@ it("counts the claims in each state", async () => {
     "In progress 1",
     "Waiting for sign-off 1",
     "Decided 4",
+    "Left for a handler 1",
   ]);
 });
 
@@ -134,6 +136,7 @@ it("shows each claim's details, decision, payout and payment", async () => {
   expect(stateOf("CLM-1005")).toEqual(["Decided", "Referred", "$0.00", ""]);
   expect(stateOf("CLM-1002")).toEqual(["In progress", "", "", ""]);
   expect(stateOf("CLM-1006")).toEqual(["Waiting", "", "", ""]);
+  expect(stateOf("CLM-1007")).toEqual(["Left for a handler", "", "", ""]);
 });
 
 it.each([
@@ -145,6 +148,7 @@ it.each([
   ["CLM-1005", "Referred", "badge badge-refer"],
   ["CLM-1004", "Declined", "badge badge-decline"],
   ["CLM-1008", "To confirm", "badge badge-to_confirm"],
+  ["CLM-1007", "Left for a handler", "badge badge-left_for_handler"],
   ["CLM-1001", "Paid", ""],
 ])("styles %s's %s as %j", async (claimId, text, className) => {
   await renderQueue();

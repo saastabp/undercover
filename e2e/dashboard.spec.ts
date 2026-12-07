@@ -43,6 +43,7 @@ test("the queue shows all 25 claims oldest first, with the backend's counts", as
     `In progress ${count("in_progress")}`,
     `Waiting for sign-off ${count("waiting_for_signoff")}`,
     `Decided ${count("decided")}`,
+    `Left for a handler ${count("left_for_handler")}`,
   ]);
   const waiting = rowOf(page, "CLM-1001").getByText("Waiting", { exact: true });
   await expect(waiting).toHaveCSS("background-color", CERULEAN);

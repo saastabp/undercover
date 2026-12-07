@@ -121,7 +121,7 @@ a {
 
 .counts {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 16px;
 }
 
@@ -229,7 +229,8 @@ td::before {
   background: var(--cerulean);
 }
 
-.badge-to_confirm {
+.badge-to_confirm,
+.badge-left_for_handler {
   color: #ffffff;
   background: var(--raspberry);
 }
@@ -363,6 +364,13 @@ button:focus-visible {
   line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* Five counts fit in a row only at the page's full width. */
+@media (width < 1200px) {
+  .counts {
+    grid-template-columns: repeat(3, 1fr);
+  }
 }
 
 /* Below 1000px the queue is a card per claim. Its cells, by column: 1 claim,

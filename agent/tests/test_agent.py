@@ -146,16 +146,9 @@ def test_an_invalid_decision_goes_back_to_the_agent_to_correct():
     assert "An approval needs a payout above 0" in results[0]
 
 
-def test_a_run_without_a_decision_returns_the_claim_to_the_queue():
-    claim = main.run("CLM-1001", "t-4", scripted(READ_CLM_1001[0], "I can't decide."))
-    assert claim["status"] == "waiting"
-    assert [step["detail"] for step in steps("CLM-1001")[-2:]] == [
-        "The run ended without a decision, so the claim is back in the queue",
-        "Run t-4 ended",
-    ]
+def failing():
+    """A model that reads the claim, then fails as an unavailable provider would."""
 
-
-def test_a_failed_run_returns_the_claim_to_the_queue():
     def replies():
         yield AIMessage(
             content="",
@@ -165,10 +158,43 @@ def test_a_failed_run_returns_the_claim_to_the_queue():
         )
         raise RuntimeError("The model is unavailable")
 
+    return StubModel(messages=replies())
+
+
+def test_a_run_without_a_decision_returns_the_claim_to_the_queue():
+    claim = main.run("CLM-1001", "t-4", scripted(READ_CLM_1001[0], "I can't decide."))
+    assert claim["status"] == "waiting"
+    assert [step["detail"] for step in steps("CLM-1001")[-2:]] == [
+        "The run ended without a decision. The claim is back in the queue.",
+        "Run t-4 ended",
+    ]
+    assert claim["failed_runs"][0]["thread_id"] == "t-4"
+    assert claim["failed_runs"][0]["reason"] == "The run ended without a decision"
+
+
+def test_a_failed_run_returns_the_claim_to_the_queue():
     with pytest.raises(RuntimeError, match="The model is unavailable"):
-        main.run("CLM-1001", "t-5", StubModel(messages=replies()))
-    assert api("GET", "/api/claims/CLM-1001")["status"] == "waiting"
-    assert steps("CLM-1001")[-1]["detail"] == "Run t-5 ended"
+        main.run("CLM-1001", "t-5", failing())
+    claim = api("GET", "/api/claims/CLM-1001")
+    assert claim["status"] == "waiting"
+    reason = "The run failed with RuntimeError: The model is unavailable"
+    assert claim["failed_runs"][0]["reason"] == reason
+    assert [step["detail"] for step in steps("CLM-1001")[-2:]] == [
+        f"{reason}. The claim is back in the queue.",
+        "Run t-5 ended",
+    ]
+
+
+def test_a_claim_whose_second_run_fails_is_left_for_a_handler():
+    main.run("CLM-1001", "t-4", scripted("I can't decide."))
+    with pytest.raises(RuntimeError):
+        main.run("CLM-1001", "t-5", failing())
+    claim = api("GET", "/api/claims/CLM-1001")
+    assert claim["status"] == "left_for_handler"
+    assert [run["thread_id"] for run in claim["failed_runs"]] == ["t-4", "t-5"]
+    assert steps("CLM-1001")[-2]["detail"].endswith(
+        "The claim has failed twice, so it is left for a handler."
+    )
 
 
 def test_a_claim_that_isnt_waiting_cant_be_worked():

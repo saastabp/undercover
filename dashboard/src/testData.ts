@@ -59,6 +59,7 @@ export const CLAIM: Claim = {
   sign_off: null,
   payment: null,
   payment_state: null,
+  failed_runs: [],
 };
 
 /** An approval of CLM-1001 in full. */
