@@ -21,3 +21,8 @@ pre-commit:
           - run: npx prettier --write -u {staged_files}
             stage_fixed: true
           - run: npm run check:ts
+
+    # A new API schema needs the dashboard's types made again: npm run api:types.
+    - name: api types
+      glob: "backend/openapi.json"
+      run: npx openapi-typescript backend/openapi.json -o dashboard/src/schema.ts --check

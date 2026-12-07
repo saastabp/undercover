@@ -3,8 +3,8 @@ import type { Claim } from "../dashboard/src/api";
 import {
   SCREENS,
   panel,
-  post,
   rowOf,
+  send,
   sidewaysScrolling,
   statusBadge,
 } from "./helpers";
@@ -14,8 +14,8 @@ const REASON =
 
 /** Approves $1,250.00 in the agent's place: over the limit, so it waits for sign-off. */
 async function approveOverTheLimit(page: Page, claimId: string) {
-  await post(page, `/api/claims/${claimId}/start`, {});
-  await post(page, `/api/claims/${claimId}/decision`, {
+  await send(page, "POST", `/api/claims/${claimId}/start`, {});
+  await send(page, "POST", `/api/claims/${claimId}/decision`, {
     decision: "approve",
     payout: 1250,
     reason: REASON,
@@ -113,7 +113,9 @@ test("the sign-off and payment forms fit phone and tablet screens", async ({
     expect(await sidewaysScrolling(page), screen).toEqual([]);
   }
 
-  await post(page, "/api/claims/CLM-1011/sign-off", { handler_id: "HND-01" });
+  await send(page, "POST", "/api/claims/CLM-1011/sign-off", {
+    handler_id: "HND-01",
+  });
   await page.reload();
   await expect(
     page.getByRole("button", { name: "Confirm payment of $1,250.00" }),

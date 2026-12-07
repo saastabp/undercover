@@ -1,6 +1,6 @@
 import { cleanup } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { factsIn, renderClaim, type Fact } from "./claimPageQueries";
+import { factsIn, renderClaim, type Fact } from "./ClaimPage.testUtils";
 import { ADVENTURE_SPORTS, CLAIM, ELECTRONICS_PLUS, POLICY } from "./testData";
 
 afterEach(() => {

@@ -1,10 +1,13 @@
 import { expect, test, type Locator } from "@playwright/test";
-import { SCREENS, panel, post, rowOf, sidewaysScrolling } from "./helpers";
-
-const SEA_GREEN = "rgb(6, 214, 160)";
-const CERULEAN = "rgb(17, 138, 178)";
-const MIDNIGHT = "rgb(7, 59, 76)";
-const WHITE = "rgb(255, 255, 255)";
+import {
+  BRAND,
+  QUEUE_REFRESH,
+  SCREENS,
+  panel,
+  rowOf,
+  send,
+  sidewaysScrolling,
+} from "./helpers";
 
 const REASON =
   "Meridian Air canceled the flight for a crew problem, which the trip delay section covers. The hotel, meals and taxis come to $420.00, within the $800.00 maximum.";
@@ -46,8 +49,8 @@ test("the queue shows all 25 claims oldest first, with the backend's counts", as
     `Left for a handler ${count("left_for_handler")}`,
   ]);
   const waiting = rowOf(page, "CLM-1001").getByText("Waiting", { exact: true });
-  await expect(waiting).toHaveCSS("background-color", CERULEAN);
-  await expect(waiting).toHaveCSS("color", WHITE);
+  await expect(waiting).toHaveCSS("background-color", BRAND.cerulean);
+  await expect(waiting).toHaveCSS("color", BRAND.white);
 });
 
 test("a claim opens from the queue in full, and the back link returns", async ({
@@ -84,14 +87,14 @@ test("a decision made through the API shows in the queue and on the claim", asyn
   const row = rowOf(page, "CLM-1001");
   await expect(row.getByText("Waiting", { exact: true })).toBeVisible();
 
-  await post(page, "/api/claims/CLM-1001/start", {});
-  await post(page, "/api/claims/CLM-1001/decision", {
+  await send(page, "POST", "/api/claims/CLM-1001/start", {});
+  await send(page, "POST", "/api/claims/CLM-1001/decision", {
     decision: "approve",
     payout: 420,
     reason: REASON,
     policy_section: "3. Trip Delay",
   });
-  await post(page, "/api/claims/CLM-1001/payments", { amount: 420 });
+  await send(page, "POST", "/api/claims/CLM-1001/payments", { amount: 420 });
 
   // No reload: the queue's 5-second refresh picks up the decision.
   await expect(row.getByRole("cell")).toHaveText(
@@ -106,11 +109,11 @@ test("a decision made through the API shows in the queue and on the claim", asyn
       "$420.00",
       "Paid",
     ],
-    { timeout: 7000 },
+    QUEUE_REFRESH,
   );
   const decided = row.getByText("Decided", { exact: true });
-  await expect(decided).toHaveCSS("background-color", SEA_GREEN);
-  await expect(decided).toHaveCSS("color", MIDNIGHT);
+  await expect(decided).toHaveCSS("background-color", BRAND.seaGreen);
+  await expect(decided).toHaveCSS("color", BRAND.midnight);
 
   await row.getByRole("link").click();
   await expect(panel(page, "Decision").getByRole("definition")).toHaveText([

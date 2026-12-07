@@ -78,7 +78,7 @@ flowchart TB
   e2e -->|"HTTP via the proxy, in the agent's place"| proxy
 ```
 
-Inside the agent process, every HTTP call goes through `Api` in `agent/api.py`. It numbers each run's request IDs and reads the backend's URL from `UNDERCOVER_API_URL`. Both agents get their model from `agent/llm.py`, and their reports, notes and failure text from `agent/report.py`. These are libraries the boxes call, not components that take control, so the map doesn't draw them.
+Inside the agent process, every HTTP call goes through `Api` in `agent/api.py`. It numbers each run's request IDs and reads the backend's URL from `UNDERCOVER_API_URL`. Both agents get their model from `agent/llm.py`, and their reports, notes and failure text from `agent/report.py`. These are libraries the boxes call, not components that take control, so the map doesn't draw them. In the same way, every fetch the dashboard makes goes through `dashboard/src/api.ts`, whose types come from `dashboard/src/schema.ts`, generated from the API's schema.
 
 ## What's built
 
@@ -96,6 +96,7 @@ Inside the agent process, every HTTP call goes through `Api` in `agent/api.py`. 
 | SQLite: tables, seed, connections | `backend/db.py` | Phase 1 |
 | Reset | `backend/reset.py` | Phase 1 |
 | OpenAPI schema writer, `uv run -m backend.openapi`: imports the app and writes `backend/openapi.json`, calling nothing else | `backend/openapi.py` | Cleanup Phase 3 |
+| Dashboard's API types, `npm run api:types`: the schema writer, then `openapi-typescript` turns `backend/openapi.json` into `dashboard/src/schema.ts` | `package.json` | Cleanup Phase 5 |
 | Vite `/api` proxy | `dashboard/vite.config.ts` | the skeleton |
 | Vite `/api` proxy's target from `UNDERCOVER_API_URL` | `dashboard/vite.config.ts` | Phase 4 |
 | Command line | `agent/__main__.py` | Phase 3; Phase 6 goes on past a failed claim; Harness Phase 3 runs the queue agent, with `--cap`; Cleanup Phase 4 loads `.env` here, not on import |
@@ -106,5 +107,6 @@ Inside the agent process, every HTTP call goes through `Api` in `agent/api.py`. 
 | Reports, notes and failure text | `agent/report.py` | Cleanup Phase 4, from `agent/main.py` |
 | Dashboard: queue and claim pages, for desktop, tablet and phone | `dashboard/src/` | Phase 4 |
 | Dashboard: steps, sign-off, payment confirmation, instructions | `dashboard/src/` | Phase 5; Harness Phase 3 shows both sets of instructions |
-| Dashboard: the current run's panel, the sections read, failed runs | `dashboard/src/` | Harness Phase 4 |
+| Dashboard: the current run's panel, the sections read, failed runs | `dashboard/src/` | Harness Phase 4; Cleanup Phase 5 moves the decision and failed runs panels out of `ClaimPage.tsx`, and every page's panels share `Panel.tsx` |
+| Dashboard's API client, its types taken from the generated `schema.ts` | `dashboard/src/api.ts` | Phase 4; Cleanup Phase 5 generates the types |
 | Playwright e2e tests on their own servers | `e2e/`, `playwright.config.ts` | Phases 4 and 5 |

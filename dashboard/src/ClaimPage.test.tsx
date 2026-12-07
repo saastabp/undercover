@@ -16,7 +16,7 @@ import {
   panelTitles,
   renderClaim,
   type Fact,
-} from "./claimPageQueries";
+} from "./ClaimPage.testUtils";
 import { dateTime } from "./format";
 import {
   CLAIM,

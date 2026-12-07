@@ -40,6 +40,15 @@ The pilot is built: all six phases of `docs/PLAN.md` are done. The harness (`doc
     - The command line's tests are in `agent/tests/test_cli.py`.
     - The shared builders are in `agent/tests/stubs.py`.
   - Each module logs under its own name: `undercover.agent.claim`, `.queue`, `.api` and `.cli`.
+- **Phase 5, the dashboard on generated types.** The dashboard looks and works as before: screenshots of the queue, a decided claim and a claim left for a handler, at 1400px and 360px in light and dark mode, match those taken before the phase pixel for pixel. The code moved:
+  - `dashboard/src/schema.ts` is generated from `backend/openapi.json` by `openapi-typescript`, and `api.ts` takes every type from it, under the names the components already used. The sign-off and payment confirmation request bodies are typed from it too. A field renamed in a response model now fails `tsc` wherever the dashboard reads it.
+  - `npm run api:types` writes both files. `npm run check:ts` fails while `schema.ts` is out of date, and the pre-commit hook runs the same check when `backend/openapi.json` changes. ESLint and prettier skip the generated file (Decision 15); `tsc` still checks it.
+  - `openapi-typescript` 7.13 asks for TypeScript 5. An override in `package.json` lets it use the project's TypeScript 6, which it works with (Decision 16).
+  - `Panel.tsx` holds `Panel`, `Facts` and `Amount`, which the claim page, the run panel and the instructions page share. `DecisionPanel.tsx`, with the sections read, the sign-off and the payment, and `FailedRuns.tsx` moved out of `ClaimPage.tsx`.
+  - The Failed runs panel counts the failed runs, with `times()` in `format.ts`, rather than saying "twice". With today's limit of two, the text is the same.
+  - Smaller fixes: the run panel uses its `running` value, the instructions page's `Document` is `InstructionsDocument`, and the refresh intervals are `QUEUE_REFRESH_MS` and `CLAIM_REFRESH_MS`. `claimPageQueries.tsx`, a test helper, is now `ClaimPage.testUtils.tsx`.
+  - `e2e/helpers.ts` holds the brand's colors (`BRAND`), the queue's refresh wait (`QUEUE_REFRESH`) and one `send()` for the requests the tests make in the agent's place.
+  - `dashboard/src/layers.test.ts` checks the dashboard's layers, as `tests/test_layers.py` checks the backend's and the agent's.
 
 ## The harness
 
@@ -90,7 +99,8 @@ One more, about the harness rather than the decisions:
 |---|---|
 | `npm run dev` | Starts the backend on port 8000 and the dashboard on port 5173 |
 | `uv run -m backend.reset` | Deletes the database and seeds it again from `data/` |
-| `uv run -m backend.openapi` | Writes the API's OpenAPI schema to `backend/openapi.json`. Run it after changing an operation or a model; a test fails while the file is out of date |
+| `npm run api:types` | Writes the API's OpenAPI schema to `backend/openapi.json`, then the dashboard's API types to `dashboard/src/schema.ts` from it. Run it after changing an operation or a model; the checks fail while either file is out of date |
+| `uv run -m backend.openapi` | Writes `backend/openapi.json` alone, the first half of `npm run api:types` |
 | `uv run -m agent` | Runs the queue agent on every waiting claim. It prints the run's ID, each claim's outcome on one line as it comes back, then the run's summary, and any claims it missed. A claim whose run fails gets a line saying why, and whether it's back in the queue or left for a handler, and the run goes on. The exit status is 1 if any claim the run started ended undecided, or any was missed. If no claims are waiting, it says so and exits without starting a run. Needs the backend running and `OPENROUTER_API_KEY` in `.env` |
 | `uv run -m agent --cap 5` | The same, with the run capped at five claims. The other claims stay waiting |
 | `uv run -m agent CLM-1001` | Works one named claim with the claim agent alone: no queue agent, no to-do list. Exits with status 1 if the claim isn't waiting or isn't decided |

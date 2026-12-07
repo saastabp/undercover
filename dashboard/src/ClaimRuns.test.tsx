@@ -2,7 +2,12 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Step } from "./api";
 import { ClaimPage } from "./ClaimPage";
-import { factsIn, panel, panelTitles, renderClaim } from "./claimPageQueries";
+import {
+  factsIn,
+  panel,
+  panelTitles,
+  renderClaim,
+} from "./ClaimPage.testUtils";
 import { dateTime } from "./format";
 import {
   CLAIM,
@@ -75,6 +80,18 @@ it("shows a claim left for a handler with its failed runs, and no decision", asy
   ]);
   expect(runs[0].querySelector("time")?.dateTime).toBe(
     FAILED_RUNS[0].failed_at,
+  );
+});
+
+it("counts the failed runs rather than assuming two", async () => {
+  const third = { ...FAILED_RUNS[1], thread_id: "CLM-1001-9c0d1e2f" };
+  await renderClaim({
+    ...CLAIM,
+    status: "left_for_handler",
+    failed_runs: [...FAILED_RUNS, third],
+  });
+  expect(panel("Failed runs").querySelector(".story")?.textContent).toBe(
+    "The agent couldn't work this claim: its runs failed 3 times before a decision, so it's left for a handler to decide.",
   );
 });
 

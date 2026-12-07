@@ -416,20 +416,20 @@ One design choice the plan left open: where a failed claim run is caught. It's c
 
 Success criteria:
 
-- [ ] `grep -n "export interface" dashboard/src/api.ts` finds nothing
-- [ ] vitest: `layers.test.ts` passes. It fails on an import from a module's own layer, on one from a higher layer, on a type-only import from a higher layer, and on a module with no layer (each checked, then put back)
-- [ ] The type check catches a renamed field, both ways (each checked, then put back):
-  - renaming a field in a response model, then running `npm run api:types`, makes `tsc` fail where the dashboard uses the field;
-  - running `npm run check:ts` without `npm run api:types` fails on the stale `schema.ts`.
-- [ ] `grep -rn "aria-labelledby" dashboard/src --include=*.tsx` finds only `Panel.tsx`, and `grep -rn "rgb(" e2e` finds only `e2e/helpers.ts`
-- [ ] vitest passes with coverage of 80% or more. `npm run e2e` passes, with its tests changed only in the helpers they import
-- [ ] Playwright MCP: screenshots match those taken before the phase, at 1400px and 360px wide in light and dark mode, apart from the Failed runs panel's first sentence. The screenshots cover:
+- [x] `grep -n "export interface" dashboard/src/api.ts` finds nothing
+- [x] vitest: `layers.test.ts` passes. It fails on an import from a module's own layer, on one from a higher layer, on a type-only import from a higher layer, and on a module with no layer (each checked, then put back). *All four were planted at once (`Panel` importing `badges`, `format` importing `Panel`, a type-only import of `Panel` in `api`, and a new `orphan.ts`), and the test named each one.*
+- [x] The type check catches a renamed field, both ways (each checked, then put back). *Checked in a scratch copy of the repo, renaming `Claim.incident_location`, so the generators never wrote into the repo:*
+  - renaming a field in a response model, then running `npm run api:types`, makes `tsc` fail where the dashboard uses the field; *`tsc` failed in `ClaimPage.tsx` and `testData.ts`;*
+  - running `npm run check:ts` without `npm run api:types` fails on the stale `schema.ts`. *It stopped at "Generated types are not up-to-date!".*
+- [x] `grep -rn "aria-labelledby" dashboard/src --include=*.tsx` finds only `Panel.tsx`, and `grep -rn "rgb(" e2e` finds only `e2e/helpers.ts`
+- [x] vitest passes with coverage of 80% or more. `npm run e2e` passes, with its tests changed only in the helpers they import. *100 vitest tests at 100% of statements; 17 e2e tests.*
+- [x] Playwright MCP: screenshots match those taken before the phase, at 1400px and 360px wide in light and dark mode, apart from the Failed runs panel's first sentence. The screenshots cover:
   - the queue page;
   - CLM-1001's page once decided;
   - a claim left for a handler.
 
-  The screenshots go to `.playwright-mcp/`.
-- [ ] `npm run check` passes
+  The screenshots go to `.playwright-mcp/`. *All 12 match pixel for pixel, the Failed runs sentence included: with two failed runs it still says "twice". They're in `.playwright-mcp/phase5/`, seeded on a scratch database, with the pointer moved off the page so no row shows its hover shade.*
+- [x] `npm run check` passes
 
 ## Phase 6: filters and pages on the queue
 
@@ -538,6 +538,11 @@ The request for filters and pages left these open. The recommendations were acce
 Building Phase 3 turned up one more, decided on 2026-12-07.
 
 14. **An add-on's electronics limit is required, and null when it has none.** Only Electronics Plus has `electronics_per_item_limit`; the other add-ons used to leave the key out. Making it required and nullable keeps the rule that every response field is present, with no exception, and the generated type becomes `number | null`. The cost is that `get_policy`'s JSON gains that `null` on the other add-ons, and the agent's model sees it. The dashboard's check for the limit changed in the same phase, because it looked for the key's presence and would have found the wrong add-on.
+
+Building Phase 5 turned up two more, decided on 2026-12-07.
+
+15. **ESLint and prettier skip the generated `schema.ts`.** As generated, it fails prettier, and once formatted it still has 44 ESLint errors, such as an index signature where the rules want `Record`, and 1,765 lines against the 500-line limit. None is a fault anyone can fix: the next `npm run api:types` would bring them back. So `eslint.config.js` and `.prettierignore` leave it out, each with a comment saying why. `tsc` still type-checks it, and `npm run check:ts` fails if it's out of date. This is the one file excluded from the rules, and the reason is that no one writes it.
+16. **An override lets `openapi-typescript` use TypeScript 6.** `openapi-typescript` 7.13 declares a peer dependency on TypeScript 5, so `npm install` refuses it next to the project's TypeScript 6.0.3. It works under TypeScript 6: the types it generates pass `tsc`, and its `--check` catches a stale file. An override in `package.json`, scoped to `openapi-typescript` alone, points it at the project's TypeScript, so there's one TypeScript in `node_modules`. The alternatives were worse: installing with `--legacy-peer-deps` turns the check off for every package, and going back to TypeScript 5 would downgrade the whole dashboard for a dev tool. When `openapi-typescript` declares TypeScript 6, the override can go.
 
 ## Not in this plan
 

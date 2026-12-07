@@ -11,9 +11,10 @@
     "dev:backend": "uv run -m uvicorn backend.main:app --reload --reload-dir backend",
     "dev:dashboard": "vite dashboard",
     "format": "uv run ruff format && prettier --write -u dashboard e2e *.config.*",
+    "api:types": "uv run -m backend.openapi && openapi-typescript backend/openapi.json -o dashboard/src/schema.ts",
     "check": "npm run check:python && npm run check:ts && npm run e2e",
     "check:python": "uv run ruff format --check && uv run ruff check && pyright && uv run pytest -q",
-    "check:ts": "prettier --check -u dashboard e2e *.config.* && eslint dashboard e2e *.config.* && tsc && vitest run --root dashboard --coverage",
+    "check:ts": "openapi-typescript backend/openapi.json -o dashboard/src/schema.ts --check && prettier --check -u dashboard e2e *.config.* && eslint dashboard e2e *.config.* && tsc && vitest run --root dashboard --coverage",
     "e2e": "playwright test"
   },
   "dependencies": {
@@ -42,12 +43,18 @@
     "globals": "^17.12.0",
     "jsdom": "^30.1.1",
     "lefthook": "^2.1.14",
+    "openapi-typescript": "^7.13.0",
     "prettier": "^3.9.9",
     "pyright": "^1.1.414",
     "typescript": "6.0.3",
     "typescript-eslint": "^8.70.1",
     "vite": "^8.3.1",
     "vitest": "^5.0.2"
+  },
+  "overrides": {
+    "openapi-typescript": {
+      "typescript": "$typescript"
+    }
   },
   "allowScripts": {
     "lefthook": false,

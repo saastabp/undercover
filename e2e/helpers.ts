@@ -7,6 +7,19 @@ export const SCREENS = [
   ["landscape tablet", 1024, 768],
 ] as const;
 
+/** The brand's colors, from docs/BRAND.md, as the browser reports them. */
+export const BRAND = {
+  seaGreen: "rgb(6, 214, 160)",
+  marigold: "rgb(255, 193, 69)",
+  cerulean: "rgb(17, 138, 178)",
+  raspberry: "rgb(239, 71, 111)",
+  midnight: "rgb(7, 59, 76)",
+  white: "rgb(255, 255, 255)",
+} as const;
+
+/** The queue's 5-second refresh, with time to spare. */
+export const QUEUE_REFRESH = { timeout: 7000 };
+
 /** The queue's row for a claim. */
 export function rowOf(page: Page, claimId: string): Locator {
   return page
@@ -24,15 +37,14 @@ export function statusBadge(page: Page): Locator {
   return page.locator(".claim-head .badge");
 }
 
-/** Calls the backend in the agent's place, through the dashboard's proxy. */
-export async function post(page: Page, path: string, data: object) {
-  const response = await page.request.post(path, { data });
-  expect(response.status(), await response.text()).toBe(200);
-}
-
-/** Replaces a resource through the dashboard's proxy, in the agent's place. */
-export async function put(page: Page, path: string, data: object) {
-  const response = await page.request.put(path, { data });
+/** Calls the backend in the agent's place, through the dashboard's proxy, and expects it to succeed. */
+export async function send(
+  page: Page,
+  method: "POST" | "PUT",
+  path: string,
+  data: object,
+) {
+  const response = await page.request.fetch(path, { method, data });
   expect(response.status(), await response.text()).toBe(200);
 }
 

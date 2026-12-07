@@ -4,7 +4,7 @@ import { DecisionBadge, PaymentLabel, StatusBadge } from "./badges";
 import { STATUSES, date, label, money } from "./format";
 import { RunPanel } from "./RunPanel";
 
-const REFRESH_MS = 5000;
+const QUEUE_REFRESH_MS = 5000;
 
 interface Loaded {
   claims: ClaimSummary[];
@@ -28,7 +28,7 @@ export function Queue() {
         });
     };
     refresh();
-    const timer = setInterval(refresh, REFRESH_MS);
+    const timer = setInterval(refresh, QUEUE_REFRESH_MS);
     return () => {
       clearInterval(timer);
     };

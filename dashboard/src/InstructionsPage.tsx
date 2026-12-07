@@ -1,5 +1,6 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { getInstructions, type Instructions } from "./api";
+import { Panel } from "./Panel";
 
 /** The UnderCover Agent's instructions, read only: for running the queue and for working a claim. */
 export function InstructionsPage() {
@@ -26,8 +27,14 @@ export function InstructionsPage() {
   } else {
     body = (
       <>
-        <Document title="Running the queue" text={instructions.queue} />
-        <Document title="Working a claim" text={instructions.claim} />
+        <InstructionsDocument
+          title="Running the queue"
+          text={instructions.queue}
+        />
+        <InstructionsDocument
+          title="Working a claim"
+          text={instructions.claim}
+        />
       </>
     );
   }
@@ -44,12 +51,14 @@ export function InstructionsPage() {
   );
 }
 
-function Document({ title, text }: Readonly<{ title: string; text: string }>) {
-  const id = useId();
+/** One agent's instructions, as written. */
+function InstructionsDocument({
+  title,
+  text,
+}: Readonly<{ title: string; text: string }>) {
   return (
-    <section className="panel" aria-labelledby={id}>
-      <h2 id={id}>{title}</h2>
+    <Panel title={title}>
       <pre className="instructions">{text}</pre>
-    </section>
+    </Panel>
   );
 }

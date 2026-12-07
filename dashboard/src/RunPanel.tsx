@@ -1,25 +1,24 @@
-import { useId } from "react";
 import type { Run } from "./api";
 import { TodoBadge } from "./badges";
 import { dateTime } from "./format";
+import { Panel } from "./Panel";
 
 /** The queue agent's current run: its to-do list as it goes, then its summary. */
 export function RunPanel({ run }: Readonly<{ run: Run | null }>) {
-  const id = useId();
   return (
-    <section className="panel" aria-labelledby={id}>
-      <h2 id={id}>Current run</h2>
+    <Panel title="Current run">
       {run === null ? (
         <p className="muted">The agent hasn't run the queue yet.</p>
       ) : (
         <RunDetails run={run} />
       )}
-    </section>
+    </Panel>
   );
 }
 
 function RunDetails({ run }: Readonly<{ run: Run }>) {
-  const running = run.ended_at === null;
+  const endedAt = run.ended_at;
+  const running = endedAt === null;
   return (
     <>
       <p className="run-facts">
@@ -28,10 +27,10 @@ function RunDetails({ run }: Readonly<{ run: Run }>) {
         <span>
           Up to {run.cap} {run.cap === 1 ? "claim" : "claims"}
         </span>
-        {run.ended_at === null ? (
+        {running ? (
           <span className="badge badge-running">Running</span>
         ) : (
-          <span>Ended {dateTime(run.ended_at)}</span>
+          <span>Ended {dateTime(endedAt)}</span>
         )}
       </p>
       {run.todos.length === 0 ? (

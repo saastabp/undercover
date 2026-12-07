@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { label, money } from "./format";
+import { label, money, times } from "./format";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -43,4 +43,10 @@ it("turns a code into words", () => {
   expect(label("trip_delay")).toBe("Trip delay");
   expect(label("carrier_report")).toBe("Carrier report");
   expect(label("receipt")).toBe("Receipt");
+});
+
+it("says how many times, in words for once and twice", () => {
+  expect(times(1)).toBe("once");
+  expect(times(2)).toBe("twice");
+  expect(times(3)).toBe("3 times");
 });

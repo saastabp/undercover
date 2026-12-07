@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   ApiError,
   getClaim,
@@ -7,19 +7,18 @@ import {
   listSteps,
   type Claim,
   type ClaimHistory,
-  type Decision,
-  type FailedRun,
   type Policy,
   type Step,
 } from "./api";
-import { DecisionBadge, PaymentLabel, StatusBadge } from "./badges";
-import { date, dateTime, label, money } from "./format";
-import { HandlerActions } from "./HandlerActions";
+import { StatusBadge } from "./badges";
+import { DecisionPanel } from "./DecisionPanel";
+import { FailedRuns } from "./FailedRuns";
+import { date, label } from "./format";
+import { Amount, Facts, Panel, type Row } from "./Panel";
 import { Steps } from "./Steps";
 
-const REFRESH_MS = 2000;
+const CLAIM_REFRESH_MS = 2000;
 
-type Row = [string, ReactNode];
 type OnDone = (claim: Claim) => void;
 
 interface Loaded {
@@ -82,7 +81,7 @@ export function ClaimPage({ claimId }: Readonly<{ claimId: string }>) {
         .catch(() => {
           setStale(true);
         });
-    }, REFRESH_MS);
+    }, CLAIM_REFRESH_MS);
     return () => {
       clearInterval(timer);
     };
@@ -194,116 +193,6 @@ function ClaimDetails({
       </Panel>
     </>
   );
-}
-
-function DecisionPanel({
-  claim,
-  decision,
-  steps,
-  onDone,
-}: Readonly<{
-  claim: Claim;
-  decision: Decision;
-  steps: Step[];
-  onDone: OnDone;
-}>) {
-  return (
-    <Panel title="Decision">
-      <Facts
-        rows={[
-          ["Decision", <DecisionBadge decision={decision.decision} />],
-          ["Payout", <Amount value={decision.payout} />],
-          ["Reason", decision.reason],
-          ["Policy section", decision.policy_section],
-          ["Sections read", <SectionsRead steps={steps} />],
-          ["Decided", dateTime(decision.decided_at)],
-          ...signOffAndPayment(claim),
-        ]}
-      />
-      <HandlerActions claim={claim} onDone={onDone} />
-    </Panel>
-  );
-}
-
-/**
- * The sections of the wording and the manual the agent read in the run that
- * decided the claim, each once. That's the latest run: a decided claim can't
- * be started again.
- */
-function SectionsRead({ steps }: Readonly<{ steps: Step[] }>) {
-  const thread = steps.at(-1)?.thread_id;
-  const read = steps
-    .filter((step) => step.kind === "read" && step.thread_id === thread)
-    .map((step) => step.detail);
-  const sections = [...new Set(read)];
-  if (sections.length === 0) {
-    return <>None</>;
-  }
-  return (
-    <ul className="sections">
-      {sections.map((section) => (
-        <li key={section}>{section}</li>
-      ))}
-    </ul>
-  );
-}
-
-/** A claim the agent couldn't work: its failed runs, each with its time and reason. */
-function FailedRuns({ failedRuns }: Readonly<{ failedRuns: FailedRun[] }>) {
-  return (
-    <Panel title="Failed runs">
-      <p className="story">
-        The agent couldn't work this claim: its runs failed twice before a
-        decision, so it's left for a handler to decide.
-      </p>
-      <ol className="failed-runs">
-        {failedRuns.map((run) => (
-          <li key={run.thread_id}>
-            <p>
-              <time dateTime={run.failed_at}>{dateTime(run.failed_at)}</time>{" "}
-              <span className="mono muted">{run.thread_id}</span>
-            </p>
-            <p>{run.reason}</p>
-          </li>
-        ))}
-      </ol>
-    </Panel>
-  );
-}
-
-function signOffAndPayment(claim: Claim): Row[] {
-  const rows: Row[] = [];
-  if (claim.sign_off) {
-    rows.push([
-      "Signed off by",
-      `${claim.sign_off.handler_name}, ${dateTime(claim.sign_off.signed_off_at)}`,
-    ]);
-  } else if (claim.status === "waiting_for_signoff") {
-    rows.push(["Sign-off", "Waiting for a handler to sign off the payout"]);
-  }
-  if (claim.payment) {
-    rows.push([
-      "Paid",
-      <>
-        <Amount value={claim.payment.amount} />,{" "}
-        {dateTime(claim.payment.paid_at)}
-      </>,
-    ]);
-    rows.push([
-      "Authorized by",
-      claim.payment.authorized_by === "agent"
-        ? "the UnderCover Agent"
-        : claim.payment.authorized_by_name,
-    ]);
-  } else if (claim.payment_state === "to_confirm") {
-    rows.push(["Payment", <PaymentLabel payment="to_confirm" />]);
-  } else if (
-    claim.decision?.decision === "approve" &&
-    claim.status === "decided"
-  ) {
-    rows.push(["Payment", "Not paid yet"]);
-  }
-  return rows;
 }
 
 function policyRows(policy: Policy, claimType: string): Row[] {
@@ -440,34 +329,4 @@ function History({ history }: Readonly<{ history: ClaimHistory }>) {
       </tbody>
     </table>
   );
-}
-
-function Panel({
-  title,
-  children,
-}: Readonly<{ title: string; children: ReactNode }>) {
-  const id = useId();
-  return (
-    <section className="panel" aria-labelledby={id}>
-      <h2 id={id}>{title}</h2>
-      {children}
-    </section>
-  );
-}
-
-function Facts({ rows }: Readonly<{ rows: Row[] }>) {
-  return (
-    <dl className="facts">
-      {rows.map(([term, value]) => (
-        <Fragment key={term}>
-          <dt>{term}</dt>
-          <dd>{value}</dd>
-        </Fragment>
-      ))}
-    </dl>
-  );
-}
-
-function Amount({ value }: Readonly<{ value: number }>) {
-  return <span className="mono">{money(value)}</span>;
 }

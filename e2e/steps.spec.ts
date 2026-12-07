@@ -2,15 +2,15 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   SCREENS,
   panel,
-  post,
   requestsTo,
+  send,
   sidewaysScrolling,
   statusBadge,
 } from "./helpers";
 
 /** Records a step on a claim in the agent's place. */
 function step(page: Page, claimId: string, kind: string, detail: string) {
-  return post(page, `/api/claims/${claimId}/steps`, {
+  return send(page, "POST", `/api/claims/${claimId}/steps`, {
     thread_id: `${claimId}-e2e`,
     kind,
     detail,
@@ -29,7 +29,7 @@ test("a claim's page follows the agent's run as it happens, through the decision
     "The agent hasn't worked on this claim yet.",
   );
 
-  await post(page, "/api/claims/CLM-1002/start", {});
+  await send(page, "POST", "/api/claims/CLM-1002/start", {});
   await expect(statusBadge(page)).toHaveText("In progress");
   await step(page, "CLM-1002", "note", "Run CLM-1002-e2e started");
   await step(
@@ -44,7 +44,7 @@ test("a claim's page follows the agent's run as it happens, through the decision
   ]);
 
   // Deciding isn't the end of the run: the agent goes on to pay the claim.
-  await post(page, "/api/claims/CLM-1002/decision", {
+  await send(page, "POST", "/api/claims/CLM-1002/decision", {
     decision: "approve",
     payout: 580,
     reason:
@@ -53,7 +53,7 @@ test("a claim's page follows the agent's run as it happens, through the decision
   });
   await expect(statusBadge(page)).toHaveText("Decided");
   await expect(lastFact).toHaveText("Not paid yet");
-  await post(page, "/api/claims/CLM-1002/payments", { amount: 580 });
+  await send(page, "POST", "/api/claims/CLM-1002/payments", { amount: 580 });
   await step(page, "CLM-1002", "reply", "Approved and paid $580.00.");
   await expect(lastFact).toHaveText("the UnderCover Agent");
   await expect(steps.getByRole("listitem")).toHaveCount(3);
@@ -71,7 +71,7 @@ test("a claim's page follows the agent's run as it happens, through the decision
 test("long steps fit phone and tablet screens", async ({ page }) => {
   const claim = await page.request.get("/api/claims/CLM-1005");
   const result = `get_claim: ${JSON.stringify(await claim.json()).slice(0, 500)} ...`;
-  await post(page, "/api/claims/CLM-1005/start", {});
+  await send(page, "POST", "/api/claims/CLM-1005/start", {});
   await step(page, "CLM-1005", "tool_result", result);
 
   await page.goto("/#/claims/CLM-1005");

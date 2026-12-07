@@ -1,17 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
-import { SCREENS, panel, post, put, rowOf, sidewaysScrolling } from "./helpers";
-
-const SEA_GREEN = "rgb(6, 214, 160)";
-const MARIGOLD = "rgb(255, 193, 69)";
-const CERULEAN = "rgb(17, 138, 178)";
-const RASPBERRY = "rgb(239, 71, 111)";
-
-/** The queue's 5-second refresh, with time to spare. */
-const REFRESH = { timeout: 7000 };
+import {
+  BRAND,
+  QUEUE_REFRESH,
+  SCREENS,
+  panel,
+  rowOf,
+  send,
+  sidewaysScrolling,
+} from "./helpers";
 
 /** Writes a run's to-do list in the queue agent's place. */
 function writeTodos(page: Page, runId: string, items: [string, string][]) {
-  return put(page, `/api/runs/${runId}/todos`, {
+  return send(page, "PUT", `/api/runs/${runId}/todos`, {
     todos: items.map(([content, status]) => ({ content, status })),
   });
 }
@@ -28,12 +28,12 @@ test("the queue page shows the run's to-do list filling in, being ticked off, th
   const run = panel(page, "Current run");
   await expect(run).toContainText("The agent hasn't run the queue yet.");
 
-  await post(page, "/api/runs", { run_id: "run-e2e-1", cap: 2 });
-  await expect(run).toContainText("run-e2e-1", REFRESH);
+  await send(page, "POST", "/api/runs", { run_id: "run-e2e-1", cap: 2 });
+  await expect(run).toContainText("run-e2e-1", QUEUE_REFRESH);
   await expect(run).toContainText("Up to 2 claims");
   await expect(run.getByText("Running", { exact: true })).toHaveCSS(
     "background-color",
-    MARIGOLD,
+    BRAND.marigold,
   );
   await expect(run).toContainText("The agent is planning the run.");
 
@@ -46,7 +46,7 @@ test("the queue page shows the run's to-do list filling in, being ticked off, th
       "In progress CLM-1009: baggage, $640.00 claimed",
       "To do CLM-1010: trip delay, $310.00 claimed",
     ],
-    REFRESH,
+    QUEUE_REFRESH,
   );
 
   await writeTodos(page, "run-e2e-1", [
@@ -54,14 +54,14 @@ test("the queue page shows the run's to-do list filling in, being ticked off, th
     ["CLM-1010: trip delay, $310.00 claimed", "in_progress"],
   ]);
   const done = todoItems(page).first().getByText("Done", { exact: true });
-  await expect(done).toBeVisible(REFRESH);
-  await expect(done).toHaveCSS("background-color", SEA_GREEN);
+  await expect(done).toBeVisible(QUEUE_REFRESH);
+  await expect(done).toHaveCSS("background-color", BRAND.seaGreen);
 
   const summary =
     "Worked 2 claims: CLM-1009 approved and paid, CLM-1010 referred.";
-  await post(page, "/api/runs/run-e2e-1/end", { summary });
+  await send(page, "POST", "/api/runs/run-e2e-1/end", { summary });
   await expect(run.getByRole("heading", { name: "Summary" })).toBeVisible(
-    REFRESH,
+    QUEUE_REFRESH,
   );
   await expect(run).toContainText(summary);
   await expect(run.getByText("Running", { exact: true })).toHaveCount(0);
@@ -75,8 +75,8 @@ test("a claim released twice is left for a handler, on the queue and on its page
     ["CLM-1009-e2e-1", "The run ended without a decision"],
     ["CLM-1009-e2e-2", "The run failed with ReadTimeout: timed out"],
   ]) {
-    await post(page, "/api/claims/CLM-1009/start", {});
-    await post(page, "/api/claims/CLM-1009/release", {
+    await send(page, "POST", "/api/claims/CLM-1009/start", {});
+    await send(page, "POST", "/api/claims/CLM-1009/release", {
       thread_id: thread,
       reason,
     });
@@ -90,7 +90,7 @@ test("a claim released twice is left for a handler, on the queue and on its page
   const badge = rowOf(page, "CLM-1009").getByText("Left for a handler", {
     exact: true,
   });
-  await expect(badge).toHaveCSS("background-color", RASPBERRY);
+  await expect(badge).toHaveCSS("background-color", BRAND.raspberry);
   await expect(
     page
       .getByRole("region", { name: "Claims in each state" })
@@ -114,25 +114,25 @@ test("a claim released twice is left for a handler, on the queue and on its page
 test("the queue with a run and a claim with sections read fit phone and tablet screens", async ({
   page,
 }) => {
-  await post(page, "/api/runs", { run_id: "run-e2e-2", cap: 4 });
+  await send(page, "POST", "/api/runs", { run_id: "run-e2e-2", cap: 4 });
   await writeTodos(page, "run-e2e-2", [
     ["CLM-1010: trip delay, $310.00 claimed", "done"],
     ["CLM-1009: baggage, $640.00 claimed", "left_for_handler"],
     ["CLM-1012: emergency medical, $4,875.00 claimed", "in_progress"],
     ["CLM-1013: trip cancellation, $1,980.00 claimed", "to_do"],
   ]);
-  await post(page, "/api/claims/CLM-1010/start", {});
+  await send(page, "POST", "/api/claims/CLM-1010/start", {});
   for (const detail of [
     "Policy wording 3. Trip Delay",
     "Claims manual 10. Meals without receipts",
   ]) {
-    await post(page, "/api/claims/CLM-1010/steps", {
+    await send(page, "POST", "/api/claims/CLM-1010/steps", {
       thread_id: "CLM-1010-e2e",
       kind: "read",
       detail,
     });
   }
-  await post(page, "/api/claims/CLM-1010/decision", {
+  await send(page, "POST", "/api/claims/CLM-1010/decision", {
     decision: "refer",
     payout: 0,
     reason:
@@ -145,7 +145,7 @@ test("the queue with a run and a claim with sections read fit phone and tablet s
   await expect(run).toContainText("run-e2e-2");
   await expect(run.getByText("To do", { exact: true })).toHaveCSS(
     "background-color",
-    CERULEAN,
+    BRAND.cerulean,
   );
   for (const [screen, width, height] of SCREENS) {
     await page.setViewportSize({ width, height });

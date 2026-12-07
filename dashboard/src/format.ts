@@ -69,6 +69,13 @@ export function time(isoTime: string): string {
   return clock.format(new Date(isoTime));
 }
 
+const IN_WORDS: Partial<Record<number, string>> = { 1: "once", 2: "twice" };
+
+/** How many times something happened: once, twice, then 3 times and so on. */
+export function times(count: number): string {
+  return IN_WORDS[count] ?? `${String(count)} times`;
+}
+
 /** A code such as trip_delay, as Trip delay. */
 export function label(code: string): string {
   const words = code.replaceAll("_", " ");
