@@ -281,15 +281,15 @@ Success criteria:
 
 Success criteria:
 
-- [ ] A stub run looks up sections (`list_sections`, `search_documents`, `read_section`), then decides and pays. Each `read_section` is recorded as a `read` step named like `Claims manual 9. Repeat claims`
-- [ ] A stub run's `record_decision` and `pay_claim` take no claim ID and act on the run's own claim
-- [ ] A stub tool call whose backend call fails twice with a network error, then succeeds, goes through. One that keeps failing fails the run, and the claim goes back to `waiting` with the error as the reason
-- [ ] A stub model that never decides is stopped at 30 model calls, and the claim goes back to `waiting` with "ended without a decision" as the reason
-- [ ] A claim whose second run fails is left `left_for_handler`, and the command line prints that
-- [ ] `test_model_name`: the default is `deepseek/deepseek-v4.1-flash` with low reasoning effort and `require_parameters`. `MODEL_NAME` overrides it with neither
-- [ ] No tool returns a whole document, and `data/evals/` is never opened. Tests show that the agent's tools are the eight listed in `docs/STATUS.md`
-- [ ] Live, after `uv run -m backend.reset`: `uv run -m agent CLM-1020`, the sunglasses taken by a monkey, leaves it `decided` or `waiting_for_signoff`. Its steps show the agent searching or listing the sections and reading manual section 7. The claim page lists the sections read
-- [ ] `npm run check` passes
+- [x] A stub run looks up sections (`list_sections`, `search_documents`, `read_section`), then decides and pays. Each `read_section` is recorded as a `read` step named like `Claims manual 9. Repeat claims`
+- [x] A stub run's `record_decision` and `pay_claim` take no claim ID and act on the run's own claim. (`get_claim` takes none either, so the agent can't read another claim.)
+- [x] A stub tool call whose backend call fails twice with a network error, then succeeds, goes through. One that keeps failing fails the run, and the claim goes back to `waiting` with the error as the reason
+- [x] A stub model that never decides is stopped at 30 model calls, and the claim goes back to `waiting` with "ended without a decision" as the reason
+- [x] A claim whose second run fails is left `left_for_handler`, and the command line prints that
+- [x] `test_model_name`: the default is `deepseek/deepseek-v4.1-flash` with low reasoning effort and `require_parameters`. `MODEL_NAME` overrides it with neither
+- [x] No tool returns a whole document, and `data/evals/` is never opened. Tests show that the agent's tools are the eight listed in `docs/STATUS.md`
+- [x] Live, after `uv run -m backend.reset`: `uv run -m agent CLM-1020`, the sunglasses taken by a monkey, leaves it `decided` or `waiting_for_signoff`. Its steps show the agent searching or listing the sections and reading manual section 7. The claim page lists the sections read. (Run on 2026-12-07 on a freshly seeded scratch database in place of a reset, so the dev database kept the pilot's state. In 15 seconds the agent listed both documents' sections, read the five its instructions require, searched for "monkey" and read manual sections 7 and 8. It approved $240 under "5. Baggage and Personal Effects" and paid it. Checked by hand against the wording and the manual: a wild animal's taking is accidental loss, so no police report is needed, and the First plan's $500 per-item limit and $0 deductible leave the receipt's $240. The claim page showed the seven Read steps.)
+- [x] `npm run check` passes
 
 ## Phase 3: the queue agent
 

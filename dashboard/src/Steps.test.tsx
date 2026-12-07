@@ -26,16 +26,18 @@ it("numbers the agent's steps in order, each with its kind, time and detail", ()
       time("2026-12-05T05:37:34+00:00"),
       "Run CLM-1001-40367f59 started",
     ],
-    [
-      "Tool call",
-      time("2026-12-05T05:37:35+00:00"),
-      'get_claim {"claim_id": "CLM-1001"}',
-    ],
+    ["Tool call", time("2026-12-05T05:37:35+00:00"), "get_claim {}"],
     [
       "Tool result",
       time("2026-12-05T05:37:35+00:00"),
       'get_claim: {"claim_id":"CLM-1001","status":"in_progress"}',
     ],
+    [
+      "Tool call",
+      time("2026-12-05T05:37:37+00:00"),
+      'read_section {"document": "policy_wording", "section": 3}',
+    ],
+    ["Read", time("2026-12-05T05:37:37+00:00"), "Policy wording 3. Trip Delay"],
     [
       "Reply",
       time("2026-12-05T05:37:40+00:00"),

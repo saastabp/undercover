@@ -74,6 +74,13 @@ def test_search_needs_a_query(client):
     )
 
 
+def test_only_the_wording_and_the_manual_are_documents():
+    assert {path.name for _, path in documents.DOCUMENTS.values()} == {
+        "policy_wording.md",
+        "claims_manual.md",
+    }
+
+
 def test_a_short_line_is_returned_whole():
     assert documents._excerpt("Meals without receipts", "meals") == (
         "Meals without receipts"

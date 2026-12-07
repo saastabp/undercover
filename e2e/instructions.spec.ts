@@ -3,11 +3,11 @@ import { expect, test } from "@playwright/test";
 import { SCREENS, sidewaysScrolling } from "./helpers";
 
 const INSTRUCTIONS = readFileSync(
-  new URL("../backend/instructions.md", import.meta.url),
+  new URL("../backend/instructions/claim.md", import.meta.url),
   "utf8",
 );
 
-test("the instructions page shows backend/instructions.md as written, with no way to edit it", async ({
+test("the instructions page shows backend/instructions/claim.md as written, with no way to edit it", async ({
   page,
 }) => {
   await page.goto("/");

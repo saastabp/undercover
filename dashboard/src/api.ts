@@ -137,7 +137,7 @@ export interface ClaimHistory {
   previous_claims: PreviousClaim[];
 }
 
-export type StepKind = "tool_call" | "tool_result" | "reply" | "note";
+export type StepKind = "tool_call" | "tool_result" | "read" | "reply" | "note";
 
 export interface Step {
   step_id: number;

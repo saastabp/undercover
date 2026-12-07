@@ -26,15 +26,14 @@ from starlette.middleware.base import RequestResponseEndpoint
 from starlette.routing import Match
 
 from backend import claims, documents, logs, runs
-from backend.db import DATA_DIR, cents, connect, init_db, setting
+from backend.db import cents, connect, init_db, setting
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s"
 )
 logger = logging.getLogger("undercover.backend")
 
-INSTRUCTIONS = Path(__file__).parent / "instructions.md"
-POLICY_WORDING = DATA_DIR / "policy_wording.md"
+INSTRUCTIONS = Path(__file__).parent / "instructions" / "claim.md"
 INTERNAL_ERROR = {"detail": "Internal server error"}
 HANDLERS_SQL = """
 SELECT handler_id, name, role, can_approve_over_limit
@@ -82,7 +81,7 @@ class StepIn(BaseModel):
     """One step the agent took on a claim."""
 
     thread_id: str = Field(min_length=1, description="The run the step belongs to.")
-    kind: Literal["tool_call", "tool_result", "reply", "note"] = Field(
+    kind: Literal["tool_call", "tool_result", "read", "reply", "note"] = Field(
         description="What sort of step it is."
     )
     detail: str = Field(min_length=1, description="What happened.")
@@ -448,12 +447,6 @@ def get_claim_history(customer_id: str, db: Db) -> dict[str, Any]:
         raise _not_found("Customer", customer_id)
     previous_claims = json.loads(row["data"])["previous_claims"]
     return {"customer_id": customer_id, "previous_claims": previous_claims}
-
-
-@app.get("/api/policy-wording", operation_id="get_policy_wording")
-def get_policy_wording() -> dict[str, str]:
-    """Get the policy wording, the contract with the customer."""
-    return {"text": POLICY_WORDING.read_text()}
 
 
 @app.get("/api/instructions", operation_id="get_instructions")

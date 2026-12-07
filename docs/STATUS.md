@@ -1,10 +1,11 @@
 # Status
 
-The pilot is built: all six phases of `docs/PLAN.md` are done. The harness (`docs/PLAN_HARNESS.md`) is being built: Phase 1 of 5 is done. `docs/ARCHITECTURE.md` maps the components and how control passes between them.
+The pilot is built: all six phases of `docs/PLAN.md` are done. The harness (`docs/PLAN_HARNESS.md`) is being built: Phases 1 and 2 of 5 are done. `docs/ARCHITECTURE.md` maps the components and how control passes between them.
 
 ## The harness, so far
 
 - **Phase 1, failed runs, documents and runs in the backend.** A run that ends without a decision is recorded as a failed run, with its thread ID and reason, and `release_claim` now takes both. A claim's first failed run puts it back in `waiting`. Its second leaves it in a fifth state, `left_for_handler`, which the agent can't start again. `get_claim` lists a claim's failed runs. The dashboard shows Left for a handler as a Raspberry badge with its own count. The five counts sit in one row at full width, three to a row below 1200px and two below 1000px. The backend now splits the policy wording and the claims manual into their numbered sections. It can list them, read one, and search both for a word or phrase, returning each match's lines cut at word boundaries. It also keeps runs of the queue agent (`backend/runs.py`), each with a cap, a to-do list replaced whole on each write, and a summary when it ends. Every new operation logs its key steps with the request ID. The new tables are created when the backend starts, so the dev database needs no reset.
+- **Phase 2, the claim agent looks things up.** The agent no longer gets the policy wording whole: it looks up the sections it needs in the wording and the claims manual. Its instructions are `backend/instructions/claim.md`, written from the wording and the manual, which replaces `backend/instructions.md`; `GET /api/instructions` still returns them as `{"text": …}`. It has eight tools, each a thin wrapper around one API operation: `get_claim`, `get_policy`, `get_claim_history`, `list_sections`, `read_section`, `search_documents`, `record_decision` and `pay_claim`. `get_claim`, `record_decision` and `pay_claim` take no claim ID: they act on the run's own claim. Each section read is recorded as a Read step named for the section, such as `Claims manual 9. Repeat claims`. A decision's section may be one of the manual's. `GET /api/policy-wording` is gone. The default model is `deepseek/deepseek-v4.1-flash` with low reasoning effort and OpenRouter's `require_parameters`; a model call times out after 60 seconds. The harness retries a backend call that fails with a network error or a 5xx twice, with backoff, before the run fails, and stops a run at 30 model calls, which ends it without a decision. The command line prints where a claim stands after a failed run: back in the queue for one more try, or left for a handler.
 
 ## Built
 
@@ -37,7 +38,7 @@ Until these are fixed, a handler signing off a claim should check the working in
 |---|---|
 | `npm run dev` | Starts the backend on port 8000 and the dashboard on port 5173 |
 | `uv run -m backend.reset` | Deletes the database and seeds it again from `data/` |
-| `uv run -m agent` | Works every waiting claim, oldest first, and prints each claim's outcome on one line. A claim whose run fails gets a "not worked" line and the queue goes on; the exit status is then 1. Needs the backend running and `OPENROUTER_API_KEY` in `.env`. With OpenRouter's per-minute limits, the 25 claims take about 5 minutes |
+| `uv run -m agent` | Works every waiting claim, oldest first, and prints each claim's outcome on one line. A claim whose run fails gets a line saying why, and whether it's back in the queue or left for a handler, and the queue goes on; the exit status is then 1. Needs the backend running and `OPENROUTER_API_KEY` in `.env`. With OpenRouter's per-minute limits, the 25 claims take about 5 minutes |
 | `uv run -m agent CLM-1001` | Works one claim. Exits with status 1 if the claim isn't waiting |
 | `npm run check` | Runs every check: Python, TypeScript and end-to-end |
 | `npm run e2e` | Runs the Playwright tests on their own servers: the backend on port 8001 with `e2e/undercover-e2e.db`, reset at start, and the dashboard on port 5174 |
@@ -53,7 +54,6 @@ The database is `backend/undercover.db`, created and seeded the first time the b
 | `GET /api/claims/{claim_id}` | `get_claim` |
 | `GET /api/policies/{policy_id}` | `get_policy` |
 | `GET /api/customers/{customer_id}/history` | `get_claim_history` |
-| `GET /api/policy-wording` | `get_policy_wording` |
 | `GET /api/instructions` | `get_instructions` |
 | `GET /api/handlers` | `list_handlers` |
 | `GET /api/documents/{document}/sections` | `list_sections` |

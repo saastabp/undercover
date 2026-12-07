@@ -295,7 +295,7 @@ it("lists the agent's steps in the last panel", async () => {
   render(<ClaimPage claimId="CLM-1001" />);
   await screen.findByRole("heading", { level: 1, name: "CLM-1001" });
   expect(panelTitles().at(-1)).toBe("Agent steps");
-  expect(stepCount()).toBe(4);
+  expect(stepCount()).toBe(STEPS.length);
 });
 
 it("refreshes the claim and its steps every 2 seconds until the agent's run ends", async () => {
@@ -348,13 +348,13 @@ it("refreshes the claim and its steps every 2 seconds until the agent's run ends
       "the UnderCover Agent",
     ]);
   });
-  expect(stepCount()).toBe(4);
+  expect(stepCount()).toBe(STEPS.length);
 
   // The reply isn't the end of the run. The closing note is.
   Object.assign(routes, { [STEPS_PATH]: [...STEPS, RUN_ENDED] });
   await refresh();
   await waitFor(() => {
-    expect(stepCount()).toBe(5);
+    expect(stepCount()).toBe(STEPS.length + 1);
   });
 
   const ended = fetchMock.mock.calls.length;

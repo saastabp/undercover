@@ -133,12 +133,7 @@ function step(
 /** Steps from a live run on CLM-1001, shortened. */
 export const STEPS: Step[] = [
   step(1, "note", "Run CLM-1001-40367f59 started", "2026-12-05T05:37:34+00:00"),
-  step(
-    2,
-    "tool_call",
-    'get_claim {"claim_id": "CLM-1001"}',
-    "2026-12-05T05:37:35+00:00",
-  ),
+  step(2, "tool_call", "get_claim {}", "2026-12-05T05:37:35+00:00"),
   step(
     3,
     "tool_result",
@@ -147,6 +142,13 @@ export const STEPS: Step[] = [
   ),
   step(
     4,
+    "tool_call",
+    'read_section {"document": "policy_wording", "section": 3}',
+    "2026-12-05T05:37:37+00:00",
+  ),
+  step(5, "read", "Policy wording 3. Trip Delay", "2026-12-05T05:37:37+00:00"),
+  step(
+    6,
     "reply",
     "Approved and paid $420 for the trip delay costs under Section 3.",
     "2026-12-05T05:37:40+00:00",

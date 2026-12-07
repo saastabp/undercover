@@ -8,9 +8,8 @@ line; the logs go to stderr.
 import logging
 import sys
 import uuid
-from typing import Any
 
-from agent.main import Api, ClaimUnavailableError, run
+from agent.main import Api, ClaimUnavailableError, report, run, segment
 
 logger = logging.getLogger("undercover.agent")
 
@@ -27,35 +26,6 @@ def waiting_claims() -> list[str]:
     return [claim["claim_id"] for claim in queue if claim["status"] == "waiting"]
 
 
-def outcome(claim: dict[str, Any]) -> str:
-    """Describe where a claim stands after its run, in one line.
-
-    Parameters
-    ----------
-    claim : dict[str, Any]
-        The claim in full, as ``run`` returns it.
-
-    Returns
-    -------
-    str
-        The claim ID, its status, and its decision, payout and payment if any.
-
-    Examples
-    --------
-    >>> outcome({"claim_id": "CLM-1001", "status": "waiting", "decision": None})
-    'CLM-1001  waiting  no decision'
-    """
-    decision = claim["decision"]
-    line = f"{claim['claim_id']}  {claim['status']}"
-    if decision is None:
-        return f"{line}  no decision"
-    line = f"{line}  {decision['decision']}"
-    if decision["decision"] == "approve":
-        payment = claim["payment_state"] or "not paid"
-        line = f"{line} ${decision['payout']:,.2f}  {payment}"
-    return line
-
-
 def main(claim_ids: list[str]) -> int:
     """Work the given claims one at a time, or every waiting claim if none are given.
 
@@ -67,7 +37,7 @@ def main(claim_ids: list[str]) -> int:
     Returns
     -------
     int
-        The exit status: 0 if every claim could be worked, 1 if any couldn't.
+        The exit status: 0 if every claim was decided, 1 if any wasn't.
     """
     logging.basicConfig(
         level=logging.WARNING, format="%(asctime)s %(levelname)s %(name)s %(message)s"
@@ -82,17 +52,18 @@ def main(claim_ids: list[str]) -> int:
             print(f"{claim_id}  not worked: {error}")
             status = 1
             continue
-        except Exception as error:
+        except Exception:
             # One claim's failure, such as a model that stays unavailable,
-            # shouldn't stop the rest of the queue being worked.
+            # shouldn't stop the rest of the queue being worked. The runner has
+            # recorded the failed run on the claim.
             logger.exception(
                 "agent.run.failed claim_id=%s thread_id=%s", claim_id, thread_id
             )
-            name = type(error).__name__
-            print(f"{claim_id}  not worked: the run failed with {name} (see the log)")
+            path = f"/api/claims/{segment(claim_id)}"
+            claim = Api(thread_id).call("GET", path).json()
+        if claim["decision"] is None:
             status = 1
-            continue
-        print(outcome(claim))
+        print(report(claim))
     return status
 
 

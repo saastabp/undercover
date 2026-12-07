@@ -7,11 +7,16 @@ import os
 import time
 from collections.abc import Iterator
 from typing import Any, Literal
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 import httpx
 from dotenv import load_dotenv
 from langchain.agents import create_agent
+from langchain.agents.middleware import (
+    AgentMiddleware,
+    ModelCallLimitMiddleware,
+    ToolRetryMiddleware,
+)
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 from langchain_core.tools import BaseTool, tool
@@ -24,11 +29,18 @@ logger = logging.getLogger("undercover.agent")
 
 BACKEND_URL = "http://localhost:8000"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
-DEFAULT_MODEL = "openai/gpt-6-luna"
+DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash"
 # Enough backoff (0.5s doubling to 8s, about 42 to 55s in all) to ride out
 # OpenRouter's per-minute rate limits.
 MODEL_RETRIES = 10
+MODEL_TIMEOUT = 60
+# A claim takes about 10 model calls; one that takes 30 is going round in circles.
+MODEL_CALL_LIMIT = 30
+TOOL_RETRIES = 2
+TOOL_RETRY_DELAY = 1.0
 RESULT_LIMIT = 500
+
+Document = Literal["policy_wording", "claims_manual"]
 
 
 class ClaimUnavailableError(Exception):
@@ -47,13 +59,15 @@ def backend() -> httpx.Client:
 
 
 def model() -> ChatOpenAI:
-    """Return the model named in ``MODEL_NAME``, or GPT-6 Luna by default.
+    """Return the model named in ``MODEL_NAME``, or DeepSeek V4.1 Flash by default.
 
     Returns
     -------
     ChatOpenAI
-        The model on OpenRouter, with low reasoning effort for the default model.
-        A refused or failed call is retried up to ``MODEL_RETRIES`` times.
+        The model on OpenRouter. The default model has low reasoning effort, and
+        OpenRouter sends it only to providers that support every parameter sent.
+        A call times out after ``MODEL_TIMEOUT`` seconds, and a refused, failed or
+        timed-out call is retried up to ``MODEL_RETRIES`` times.
     """
     name = os.getenv("MODEL_NAME")
     return ChatOpenAI(
@@ -61,6 +75,8 @@ def model() -> ChatOpenAI:
         base_url=OPENROUTER_BASE_URL,
         api_key=SecretStr(os.environ["OPENROUTER_API_KEY"]),
         reasoning_effort=None if name else "low",
+        extra_body=None if name else {"provider": {"require_parameters": True}},
+        timeout=MODEL_TIMEOUT,
         max_retries=MODEL_RETRIES,
     )
 
@@ -167,27 +183,32 @@ def answer(response: httpx.Response) -> str:
     return response.text
 
 
-def claim_tools(api: Api) -> list[BaseTool]:
-    """Build the agent's tools, each a thin wrapper around one API operation.
+def claim_tools(api: Api, claim_id: str) -> list[BaseTool]:
+    """Build the claim agent's tools, each a thin wrapper around one API operation.
 
-    There is no tool for signing off or confirming a payment: those are the
-    handlers' actions.
+    The tools that act on a claim act on this one, so the agent can't act on
+    another. There is no tool for signing off or confirming a payment: those are
+    the handlers' actions. The policy wording and the claims manual are read a
+    section at a time, never whole.
 
     Parameters
     ----------
     api : Api
         The backend's API for this run.
+    claim_id : str
+        The claim the agent works.
 
     Returns
     -------
     list[BaseTool]
-        The six tools.
+        The eight tools.
     """
+    path = f"/api/claims/{segment(claim_id)}"
 
     @tool
-    def get_claim(claim_id: str) -> str:
-        """Get a claim in full: the customer's story, the items and the documents."""
-        return answer(api.call("GET", f"/api/claims/{segment(claim_id)}"))
+    def get_claim() -> str:
+        """Get your claim in full: the customer's story, the items and the documents."""
+        return answer(api.call("GET", path))
 
     @tool
     def get_policy(policy_id: str) -> str:
@@ -197,27 +218,42 @@ def claim_tools(api: Api) -> list[BaseTool]:
     @tool
     def get_claim_history(customer_id: str) -> str:
         """Get a customer's previous claims."""
-        path = f"/api/customers/{segment(customer_id)}/history"
-        return answer(api.call("GET", path))
+        history = f"/api/customers/{segment(customer_id)}/history"
+        return answer(api.call("GET", history))
 
     @tool
-    def get_policy_wording() -> str:
-        """Get the policy wording, which decides what is covered and what is paid."""
-        return answer(api.call("GET", "/api/policy-wording"))
+    def list_sections(document: Document) -> str:
+        """List the numbered sections of the policy wording or the claims manual."""
+        return answer(api.call("GET", f"/api/documents/{document}/sections"))
+
+    @tool
+    def read_section(document: Document, section: int) -> str:
+        """Read one numbered section of the policy wording or the claims manual."""
+        found = f"/api/documents/{document}/sections/{section}"
+        return answer(api.call("GET", found))
+
+    @tool
+    def search_documents(query: str) -> str:
+        """Find the sections of the policy wording and the claims manual that
+        mention a word or phrase, with the lines that do. Use a short word or
+        phrase, such as "monkey" or "police report"."""
+        found = f"/api/documents/search?{urlencode({'query': query})}"
+        return answer(api.call("GET", found))
 
     @tool
     def record_decision(
-        claim_id: str,
         decision: Literal["approve", "decline", "refer"],
         payout: float,
         reason: str,
         policy_section: str,
     ) -> str:
-        """Record your decision on a claim.
+        """Record your decision on your claim.
 
         payout is in US dollars: the amount to pay if you approve, 0 if you decline
-        or refer. reason is two or three sentences. policy_section is the section of
-        the policy wording the decision rests on, such as "3. Trip Delay".
+        or refer. reason is two or three sentences. policy_section is the one
+        section the decision rests on, written as its heading: a section of the
+        policy wording, such as "3. Trip Delay", or of the claims manual, such as
+        "Claims manual 9. Repeat claims".
         """
         body = {
             "decision": decision,
@@ -225,20 +261,20 @@ def claim_tools(api: Api) -> list[BaseTool]:
             "reason": reason,
             "policy_section": policy_section,
         }
-        path = f"/api/claims/{segment(claim_id)}/decision"
-        return answer(api.call("POST", path, body))
+        return answer(api.call("POST", f"{path}/decision", body))
 
     @tool
-    def pay_claim(claim_id: str, amount: float) -> str:
-        """Pay an approved claim. amount is the approved payout in US dollars."""
-        path = f"/api/claims/{segment(claim_id)}/payments"
-        return answer(api.call("POST", path, {"amount": amount}))
+    def pay_claim(amount: float) -> str:
+        """Pay your approved claim. amount is the approved payout in US dollars."""
+        return answer(api.call("POST", f"{path}/payments", {"amount": amount}))
 
     return [
         get_claim,
         get_policy,
         get_claim_history,
-        get_policy_wording,
+        list_sections,
+        read_section,
+        search_documents,
         record_decision,
         pay_claim,
     ]
@@ -256,9 +292,13 @@ def steps_of(message: BaseMessage) -> list[tuple[str, str]]:
     -------
     list[tuple[str, str]]
         Each step's kind and detail: the model's words as a ``reply``, each tool
-        call with its inputs, and each tool result, shortened.
+        call with its inputs, each section it read as a ``read`` naming the
+        section, and each other tool result, shortened.
     """
     if isinstance(message, ToolMessage):
+        if message.name == "read_section" and _found(message):
+            section = json.loads(message.text)
+            return [("read", f"{section['title']} {section['heading']}")]
         result = f"{message.name}: {message.text}"
         if len(result) > RESULT_LIMIT:
             result = result[:RESULT_LIMIT] + " ..."
@@ -298,15 +338,78 @@ def released(reason: str, status: str) -> str:
     return f"{reason}. The claim is back in the queue."
 
 
+def report(claim: dict[str, Any]) -> str:
+    """Describe where a claim stands after its run, in one line.
+
+    Parameters
+    ----------
+    claim : dict[str, Any]
+        The claim in full, as the backend's ``get_claim`` returns it.
+
+    Returns
+    -------
+    str
+        The claim ID and its status, then its decision, payout and payment, or
+        why its latest run failed and what happens to it next.
+
+    Examples
+    --------
+    >>> report({
+    ...     "claim_id": "CLM-1001",
+    ...     "status": "decided",
+    ...     "decision": {"decision": "approve", "payout": 420.0},
+    ...     "payment_state": "paid",
+    ... })
+    'CLM-1001  decided  approve $420.00  paid'
+    """
+    line = f"{claim['claim_id']}  {claim['status']}"
+    decision = claim["decision"]
+    if decision is None:
+        failed = claim["failed_runs"]
+        reason = failed[-1]["reason"] if failed else "No decision"
+        if claim["status"] == "left_for_handler":
+            return f"{line}  {reason}. It has failed twice, so it is left for a handler"
+        return f"{line}  {reason}. It is back in the queue for one more try"
+    line = f"{line}  {decision['decision']}"
+    if decision["decision"] == "approve":
+        payment = claim["payment_state"] or "not paid"
+        line = f"{line} ${decision['payout']:,.2f}  {payment}"
+    return line
+
+
+def harness() -> list[AgentMiddleware[Any, Any, Any]]:
+    """Build the middleware that puts the claim agent's problems right.
+
+    Returns
+    -------
+    list[AgentMiddleware[Any, Any, Any]]
+        A retry of a call to the backend that fails with a network error or a
+        5xx, twice with backoff before the run fails; and a stop after
+        ``MODEL_CALL_LIMIT`` model calls, which ends the run without a decision.
+    """
+    return [
+        ToolRetryMiddleware(
+            max_retries=TOOL_RETRIES,
+            retry_on=(httpx.TransportError, httpx.HTTPStatusError),
+            on_failure="error",
+            initial_delay=TOOL_RETRY_DELAY,
+        ),
+        ModelCallLimitMiddleware(run_limit=MODEL_CALL_LIMIT, exit_behavior="end"),
+    ]
+
+
 def run(
     claim_id: str, thread_id: str, llm: BaseChatModel | None = None
 ) -> dict[str, Any]:
     """Work one claim: start it, let the agent decide it, and record every step.
 
-    If the run ends without a decision, or fails, the backend records the failed
-    run and releases the claim: back to the queue after its first failed run, or
-    left for a handler after its second. Either way, its last step is a note
-    saying the run ended, which tells the dashboard to stop refreshing the claim.
+    The agent starts with only its instructions and the claim's ID. Its harness
+    retries a failed call to the backend twice, and stops it after
+    ``MODEL_CALL_LIMIT`` model calls. If the run ends without a decision, or
+    fails, the backend records the failed run and releases the claim: back to the
+    queue after its first failed run, or left for a handler after its second.
+    Either way, its last step is a note saying the run ended, which tells the
+    dashboard to stop refreshing the claim.
 
     Parameters
     ----------
@@ -338,7 +441,10 @@ def run(
     try:
         instructions = api.call("GET", "/api/instructions").json()["text"]
         agent = create_agent(
-            llm or model(), tools=claim_tools(api), system_prompt=instructions
+            llm or model(),
+            tools=claim_tools(api, claim_id),
+            system_prompt=instructions,
+            middleware=harness(),
         )
         _record(api, claim_id, "note", f"Run {thread_id} started")
         for kind, detail in _steps(agent, claim_id, thread_id):
@@ -372,8 +478,13 @@ def _steps(agent: Any, claim_id: str, thread_id: str) -> Iterator[tuple[str, str
         stream_mode="updates",
     ):
         for update in chunk.values():
-            for message in update["messages"]:
+            for message in (update or {}).get("messages", []):
                 yield from steps_of(message)
+
+
+def _found(message: ToolMessage) -> bool:
+    """Whether a tool's result is a successful answer, not an error or a refusal."""
+    return message.status == "success" and not message.text.startswith("Refused")
 
 
 def _record(api: Api, claim_id: str, kind: str, detail: str) -> None:
