@@ -47,7 +47,7 @@ Until these are fixed, a handler signing off a claim should check the working in
 |---|---|
 | `npm run dev` | Starts the backend on port 8000 and the dashboard on port 5173 |
 | `uv run -m backend.reset` | Deletes the database and seeds it again from `data/` |
-| `uv run -m agent` | Runs the queue agent on every waiting claim. It prints the run's ID, each claim's outcome on one line as it comes back, then the run's summary, and any claims it missed. A claim whose run fails gets a line saying why, and whether it's back in the queue or left for a handler, and the run goes on. The exit status is 1 if any claim the run started ended undecided, or any was missed. Needs the backend running and `OPENROUTER_API_KEY` in `.env` |
+| `uv run -m agent` | Runs the queue agent on every waiting claim. It prints the run's ID, each claim's outcome on one line as it comes back, then the run's summary, and any claims it missed. A claim whose run fails gets a line saying why, and whether it's back in the queue or left for a handler, and the run goes on. The exit status is 1 if any claim the run started ended undecided, or any was missed. If no claims are waiting, it says so and exits without starting a run. Needs the backend running and `OPENROUTER_API_KEY` in `.env` |
 | `uv run -m agent --cap 5` | The same, with the run capped at five claims. The other claims stay waiting |
 | `uv run -m agent CLM-1001` | Works one named claim with the claim agent alone: no queue agent, no to-do list. Exits with status 1 if the claim isn't waiting or isn't decided |
 | `npm run check` | Runs every check: Python, TypeScript and end-to-end |

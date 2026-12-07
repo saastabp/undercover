@@ -40,14 +40,15 @@ def work_queue(cap: int | None) -> int:
     Returns
     -------
     int
-        The exit status: 0 if every claim the run started was decided and none
-        was missed, 1 otherwise.
+        The exit status: 0 if no claims are waiting, or if every claim the run
+        started was decided and none was missed; 1 otherwise.
     """
+    waiting = waiting_claims()
+    if not waiting:
+        print("No claims are waiting.")
+        return 0
     if cap is None:
-        cap = len(waiting_claims())
-        if cap == 0:
-            print("No claims are waiting.")
-            return 0
+        cap = len(waiting)
     run_id = f"run-{uuid.uuid4().hex[:8]}"
     print(f"Run {run_id}: up to {cap} claims")
     try:

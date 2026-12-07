@@ -350,9 +350,14 @@ def test_the_command_line_works_a_named_claim_without_the_queue_agent(
     assert len(waiting()) == 24
 
 
-def test_the_command_line_says_when_no_claims_are_waiting(monkeypatch, capsys):
+@pytest.mark.parametrize("argv", [[], ["--cap", "5"]])
+def test_the_command_line_says_when_no_claims_are_waiting(argv, monkeypatch, capsys):
+    def no_queue(run_id, cap, on_report):
+        raise AssertionError("An empty queue doesn't start a run")
+
     monkeypatch.setattr(cli, "waiting_claims", list)
-    assert cli.main([]) == 0
+    monkeypatch.setattr(cli, "run_queue", no_queue)
+    assert cli.main(argv) == 0
     assert capsys.readouterr().out == "No claims are waiting.\n"
 
 
