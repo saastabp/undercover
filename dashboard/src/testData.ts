@@ -257,6 +257,15 @@ export const ELECTRONICS_PLUS: AddOn = {
   electronics_per_item_limit: 1200,
 };
 
+/** An add-on that leaves the electronics limit as it is. */
+export const ADVENTURE_SPORTS: AddOn = {
+  add_on: "adventure_sports",
+  name: "Adventure Sports",
+  effect:
+    "Covers injuries from the adventure sports listed in the policy wording.",
+  electronics_per_item_limit: null,
+};
+
 /** Maya Patel's one previous claim. */
 export const HISTORY: ClaimHistory = {
   customer_id: "CUS-3001",

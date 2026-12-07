@@ -21,6 +21,10 @@ The pilot is built: all six phases of `docs/PLAN.md` are done. The harness (`doc
   - Every backend log line carries its request ID, set by a log record factory in `backend/logs.py` and printed by the log format, as in `INFO undercover.claims request_id=req-7 claim.status claim_id=CLM-1008 from=waiting to=in_progress`. No log call passes it any more.
 
   `tests/test_layers.py` checks that each module imports only from the layers below its own (see `docs/PLAN_CLEANUP.md`), and fails on a module with no layer. `tests/` is checked by pytest, ruff, pyright and the pre-commit hook like the packages.
+- **Phase 3, response models.** Every operation declares a Pydantic response model in `backend/schemas.py`, from `ClaimSummary` and `Claim` to `Run` and `Health`, and the record modules return the models in place of dicts, so pyright checks each shape from the SQL to the route. FastAPI checks every response against its model and publishes the schemas. Every field is required, `null` where it has no value. Each model lists its fields in the order the API already used, so 151 of 153 calls compared before and after returned the same JSON text. The two that differ are policies whose add-on doesn't raise the electronics limit: each add-on now carries `"electronics_per_item_limit": null`, where before the key was left out. The dashboard's claim page now looks for the add-on whose limit is a number. Before, it looked for one where the key was present, which would have picked the wrong add-on once the key arrived as `null`.
+  - `backend/claims.py`'s `Decision`, the decision the agent sends, is now `NewDecision`, so it doesn't clash with the response model `Decision`. `record_step` returns the step the database stored, with `INSERT … RETURNING`.
+  - `uv run -m backend.openapi` writes the schema to `backend/openapi.json`, which is committed. A test fails while the file is out of date, and names the command. Two more tests check that every operation answers with a named schema and that every field of every schema is required.
+  - The claim page's policy tests moved to `dashboard/src/ClaimPolicy.test.tsx`, which keeps `ClaimPage.test.tsx` under the 500-line limit.
 
 ## The harness
 
@@ -71,6 +75,7 @@ One more, about the harness rather than the decisions:
 |---|---|
 | `npm run dev` | Starts the backend on port 8000 and the dashboard on port 5173 |
 | `uv run -m backend.reset` | Deletes the database and seeds it again from `data/` |
+| `uv run -m backend.openapi` | Writes the API's OpenAPI schema to `backend/openapi.json`. Run it after changing an operation or a model; a test fails while the file is out of date |
 | `uv run -m agent` | Runs the queue agent on every waiting claim. It prints the run's ID, each claim's outcome on one line as it comes back, then the run's summary, and any claims it missed. A claim whose run fails gets a line saying why, and whether it's back in the queue or left for a handler, and the run goes on. The exit status is 1 if any claim the run started ended undecided, or any was missed. If no claims are waiting, it says so and exits without starting a run. Needs the backend running and `OPENROUTER_API_KEY` in `.env` |
 | `uv run -m agent --cap 5` | The same, with the run capped at five claims. The other claims stay waiting |
 | `uv run -m agent CLM-1001` | Works one named claim with the claim agent alone: no queue agent, no to-do list. Exits with status 1 if the claim isn't waiting or isn't decided |
@@ -80,6 +85,8 @@ One more, about the harness rather than the decisions:
 The database is `backend/undercover.db`, created and seeded the first time the backend starts. Set `UNDERCOVER_DB` to use another file. The dashboard's `/api` proxy sends requests to `UNDERCOVER_API_URL`, `http://127.0.0.1:8000` by default.
 
 ## The API
+
+Every operation answers with a response model from `backend/schemas.py`, and every field of every model is always present, `null` where it has no value. The full schema is `backend/openapi.json`, and `/docs` on the running backend.
 
 | Method and path | `operation_id` |
 |---|---|

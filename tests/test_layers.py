@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # code is named for its package, such as ``routes``.
 LAYERS = {
     "backend": [
+        {"openapi"},
         {"main", "reset"},
         {"routes.claims", "routes.records", "routes.documents", "routes.runs"},
         {"routes"},

@@ -99,7 +99,8 @@ export interface AddOn {
   add_on: string;
   name: string;
   effect: string;
-  electronics_per_item_limit?: number;
+  /** Null unless the add-on raises the electronics limit. */
+  electronics_per_item_limit: number | null;
 }
 
 export interface Policy {

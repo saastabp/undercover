@@ -2,11 +2,10 @@
 
 import logging
 import sqlite3
-from typing import Any
 
 from backend.db import now
 from backend.errors import RuleError
-from backend.schemas import TodoStatus
+from backend.schemas import Run, Todo, TodoStatus
 
 logger = logging.getLogger("undercover.runs")
 
@@ -116,7 +115,7 @@ def end_run(db: sqlite3.Connection, run_id: str, summary: str) -> None:
     logger.info("run.ended run_id=%s", run_id)
 
 
-def get_run(db: sqlite3.Connection, run_id: str) -> dict[str, Any] | None:
+def get_run(db: sqlite3.Connection, run_id: str) -> Run | None:
     """Get a run with its to-do list.
 
     Parameters
@@ -128,17 +127,18 @@ def get_run(db: sqlite3.Connection, run_id: str) -> dict[str, Any] | None:
 
     Returns
     -------
-    dict[str, Any] or None
+    Run or None
         The run, or None if there is no such run. Its end time and summary are
         None until it ends.
     """
     row = db.execute(RUN_SQL, (run_id,)).fetchone()
     if row is None:
         return None
-    return {**dict(row), "todos": [dict(r) for r in db.execute(TODOS_SQL, (run_id,))]}
+    todos = [Todo.model_validate(dict(r)) for r in db.execute(TODOS_SQL, (run_id,))]
+    return Run.model_validate({**dict(row), "todos": todos})
 
 
-def current_run(db: sqlite3.Connection) -> dict[str, Any] | None:
+def current_run(db: sqlite3.Connection) -> Run | None:
     """Get the latest run started, with its to-do list.
 
     Parameters
@@ -148,7 +148,7 @@ def current_run(db: sqlite3.Connection) -> dict[str, Any] | None:
 
     Returns
     -------
-    dict[str, Any] or None
+    Run or None
         The run, or None before the first run.
     """
     row = db.execute(CURRENT_RUN_SQL).fetchone()

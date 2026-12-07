@@ -1,0 +1,2221 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "UnderCover",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/health": {
+      "get": {
+        "summary": "Health",
+        "description": "Check that the backend is running.",
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/claims": {
+      "get": {
+        "summary": "List Claims",
+        "description": "List the claims queue, oldest first.",
+        "operationId": "list_claims",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ClaimSummary"
+                  },
+                  "type": "array",
+                  "title": "Response List Claims"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/claims/{claim_id}": {
+      "get": {
+        "summary": "Get Claim",
+        "description": "Get a claim in full, with its decision, sign-off and payment.",
+        "operationId": "get_claim",
+        "parameters": [
+          {
+            "name": "claim_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Claim Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Claim"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/claims/{claim_id}/start": {
+      "post": {
+        "summary": "Start Claim",
+        "description": "Start work on a waiting claim.",
+        "operationId": "start_claim",
+        "parameters": [
+          {
+            "name": "claim_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Claim Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Claim"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/claims/{claim_id}/release": {
+      "post": {
+        "summary": "Release Claim",
+        "description": "Record a failed run; the claim is queued again, or left for a handler.",
+        "operationId": "release_claim",
+        "parameters": [
+          {
+            "name": "claim_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Claim Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Claim"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/claims/{claim_id}/steps": {
+      "post": {
+        "summary": "Record Step",
+        "description": "Record one step the agent took on a claim.",
+        "operationId": "record_step",
+        "parameters": [
+          {
+            "name": "claim_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Claim Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StepIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Step"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "List Steps",
+        "description": "List the steps the agent took on a claim, oldest first.",
+        "operationId": "list_steps",
+        "parameters": [
+          {
+            "name": "claim_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Claim Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Step"
+                  },
+                  "title": "Response List Steps"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/claims/{claim_id}/decision": {
+      "post": {
+        "summary": "Record Decision",
+        "description": "Record a decision on a claim in progress; large approvals wait for sign-off.",
+        "operationId": "record_decision",
+        "parameters": [
+          {
+            "name": "claim_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Claim Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Claim"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/claims/{claim_id}/payments": {
+      "post": {
+        "summary": "Pay Claim",
+        "description": "Pay an approved claim within the payout approval limit.",
+        "operationId": "pay_claim",
+        "parameters": [
+          {
+            "name": "claim_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Claim Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Claim"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/claims/{claim_id}/sign-off": {
+      "post": {
+        "summary": "Sign Off",
+        "description": "Sign off an approval over the payout approval limit, without paying it.",
+        "operationId": "sign_off",
+        "parameters": [
+          {
+            "name": "claim_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Claim Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignOffIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Claim"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/claims/{claim_id}/confirm-payment": {
+      "post": {
+        "summary": "Confirm Payment",
+        "description": "Pay a signed-off claim, as the handler who confirms the payment.",
+        "operationId": "confirm_payment",
+        "parameters": [
+          {
+            "name": "claim_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Claim Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmPaymentIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Claim"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/policies/{policy_id}": {
+      "get": {
+        "summary": "Get Policy",
+        "description": "Get a policy with its plan's limits and its add-ons.",
+        "operationId": "get_policy",
+        "parameters": [
+          {
+            "name": "policy_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Policy Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/customers/{customer_id}/history": {
+      "get": {
+        "summary": "Get Claim History",
+        "description": "Get a customer's previous claims, without their personal details.",
+        "operationId": "get_claim_history",
+        "parameters": [
+          {
+            "name": "customer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Customer Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimHistory"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/handlers": {
+      "get": {
+        "summary": "List Handlers",
+        "description": "List the claims handlers.",
+        "operationId": "list_handlers",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Handler"
+                  },
+                  "type": "array",
+                  "title": "Response List Handlers"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/instructions": {
+      "get": {
+        "summary": "Get Instructions",
+        "description": "Get the agent's instructions for running the queue and working a claim.",
+        "operationId": "get_instructions",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Instructions"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/documents/search": {
+      "get": {
+        "summary": "Search Documents",
+        "description": "Find the sections of the wording and the manual that mention a phrase.",
+        "operationId": "search_documents",
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "description": "A word or phrase.",
+              "title": "Query"
+            },
+            "description": "A word or phrase."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SearchMatch"
+                  },
+                  "title": "Response Search Documents"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/documents/{document}/sections": {
+      "get": {
+        "summary": "List Sections",
+        "description": "List the sections of the policy wording or the claims manual.",
+        "operationId": "list_sections",
+        "parameters": [
+          {
+            "name": "document",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SectionHeading"
+                  },
+                  "title": "Response List Sections"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/documents/{document}/sections/{section}": {
+      "get": {
+        "summary": "Read Section",
+        "description": "Read one section of the policy wording or the claims manual.",
+        "operationId": "read_section",
+        "parameters": [
+          {
+            "name": "document",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document"
+            }
+          },
+          {
+            "name": "section",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Section"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Section"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/runs": {
+      "post": {
+        "summary": "Start Run",
+        "description": "Start a run of the queue agent, capped at a number of claims.",
+        "operationId": "start_run",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/runs/{run_id}/todos": {
+      "put": {
+        "summary": "Write Todos",
+        "description": "Replace a running run's to-do list.",
+        "operationId": "write_todos",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TodosIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/runs/{run_id}/end": {
+      "post": {
+        "summary": "End Run",
+        "description": "End a run with its summary for the handlers.",
+        "operationId": "end_run",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndRunIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/runs/current": {
+      "get": {
+        "summary": "Get Current Run",
+        "description": "Get the latest run started, with its to-do list, or null before any run.",
+        "operationId": "get_current_run",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Run"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Current Run"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AddOn": {
+        "properties": {
+          "add_on": {
+            "type": "string",
+            "title": "Add On"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "effect": {
+            "type": "string",
+            "title": "Effect"
+          },
+          "electronics_per_item_limit": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Electronics Per Item Limit",
+            "description": "US dollars; null unless the add-on raises the electronics limit."
+          }
+        },
+        "type": "object",
+        "required": [
+          "add_on",
+          "name",
+          "effect",
+          "electronics_per_item_limit"
+        ],
+        "title": "AddOn",
+        "description": "An add-on to a policy, and what it changes."
+      },
+      "Claim": {
+        "properties": {
+          "claim_id": {
+            "type": "string",
+            "title": "Claim Id"
+          },
+          "policy_id": {
+            "type": "string",
+            "title": "Policy Id"
+          },
+          "customer_id": {
+            "type": "string",
+            "title": "Customer Id"
+          },
+          "customer_name": {
+            "type": "string",
+            "title": "Customer Name"
+          },
+          "claim_type": {
+            "type": "string",
+            "title": "Claim Type"
+          },
+          "submitted_on": {
+            "type": "string",
+            "title": "Submitted On"
+          },
+          "incident_date": {
+            "type": "string",
+            "title": "Incident Date"
+          },
+          "incident_location": {
+            "type": "string",
+            "title": "Incident Location"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "story": {
+            "type": "string",
+            "title": "Story"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/ClaimDocument"
+            },
+            "type": "array",
+            "title": "Documents"
+          },
+          "amount_claimed": {
+            "type": "number",
+            "title": "Amount Claimed",
+            "description": "US dollars."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "waiting",
+              "in_progress",
+              "waiting_for_signoff",
+              "decided",
+              "left_for_handler"
+            ],
+            "title": "Status"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Decision"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null until decided."
+          },
+          "sign_off": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SignOff"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null until signed off."
+          },
+          "payment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Payment"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null until paid."
+          },
+          "payment_state": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "paid",
+                  "to_confirm"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment State",
+            "description": "Null until the claim is signed off or paid."
+          },
+          "failed_runs": {
+            "items": {
+              "$ref": "#/components/schemas/FailedRun"
+            },
+            "type": "array",
+            "title": "Failed Runs",
+            "description": "Oldest first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "claim_id",
+          "policy_id",
+          "customer_id",
+          "customer_name",
+          "claim_type",
+          "submitted_on",
+          "incident_date",
+          "incident_location",
+          "summary",
+          "story",
+          "items",
+          "documents",
+          "amount_claimed",
+          "status",
+          "decision",
+          "sign_off",
+          "payment",
+          "payment_state",
+          "failed_runs"
+        ],
+        "title": "Claim",
+        "description": "A claim in full, with its decision, sign-off, payment and failed runs."
+      },
+      "ClaimDocument": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "type",
+          "content"
+        ],
+        "title": "ClaimDocument",
+        "description": "A document sent with a claim, such as a receipt."
+      },
+      "ClaimHistory": {
+        "properties": {
+          "customer_id": {
+            "type": "string",
+            "title": "Customer Id"
+          },
+          "previous_claims": {
+            "items": {
+              "$ref": "#/components/schemas/PreviousClaim"
+            },
+            "type": "array",
+            "title": "Previous Claims"
+          }
+        },
+        "type": "object",
+        "required": [
+          "customer_id",
+          "previous_claims"
+        ],
+        "title": "ClaimHistory",
+        "description": "A customer's previous claims, without their personal details."
+      },
+      "ClaimSummary": {
+        "properties": {
+          "claim_id": {
+            "type": "string",
+            "title": "Claim Id"
+          },
+          "submitted_on": {
+            "type": "string",
+            "title": "Submitted On"
+          },
+          "customer_name": {
+            "type": "string",
+            "title": "Customer Name"
+          },
+          "claim_type": {
+            "type": "string",
+            "title": "Claim Type"
+          },
+          "amount_claimed": {
+            "type": "number",
+            "title": "Amount Claimed",
+            "description": "US dollars."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "waiting",
+              "in_progress",
+              "waiting_for_signoff",
+              "decided",
+              "left_for_handler"
+            ],
+            "title": "Status"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "approve",
+                  "decline",
+                  "refer"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision",
+            "description": "Null until decided."
+          },
+          "payout": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payout",
+            "description": "US dollars; null until decided."
+          },
+          "payment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "paid",
+                  "to_confirm"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment",
+            "description": "Null until the claim is signed off or paid."
+          }
+        },
+        "type": "object",
+        "required": [
+          "claim_id",
+          "submitted_on",
+          "customer_name",
+          "claim_type",
+          "amount_claimed",
+          "status",
+          "decision",
+          "payout",
+          "payment"
+        ],
+        "title": "ClaimSummary",
+        "description": "One claim in the queue, with where its decision and payment stand."
+      },
+      "ConfirmPaymentIn": {
+        "properties": {
+          "handler_id": {
+            "type": "string",
+            "title": "Handler Id",
+            "description": "The handler confirming, such as HND-02."
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,2}0*$"
+              }
+            ],
+            "title": "Amount",
+            "description": "US dollars: the approved payout."
+          }
+        },
+        "type": "object",
+        "required": [
+          "handler_id",
+          "amount"
+        ],
+        "title": "ConfirmPaymentIn",
+        "description": "A handler's confirmation of the payment of a signed-off claim."
+      },
+      "Decision": {
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "approve",
+              "decline",
+              "refer"
+            ],
+            "title": "Decision"
+          },
+          "payout": {
+            "type": "number",
+            "title": "Payout",
+            "description": "US dollars; 0 unless approved."
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "policy_section": {
+            "type": "string",
+            "title": "Policy Section"
+          },
+          "decided_at": {
+            "type": "string",
+            "title": "Decided At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "decision",
+          "payout",
+          "reason",
+          "policy_section",
+          "decided_at"
+        ],
+        "title": "Decision",
+        "description": "The agent's decision on a claim."
+      },
+      "DecisionIn": {
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "approve",
+              "decline",
+              "refer"
+            ],
+            "title": "Decision"
+          },
+          "payout": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,2}0*$"
+              }
+            ],
+            "title": "Payout",
+            "description": "US dollars; above 0 to approve, else 0."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Reason",
+            "description": "Two or three sentences."
+          },
+          "policy_section": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Policy Section",
+            "description": "The relevant section of the policy wording."
+          }
+        },
+        "type": "object",
+        "required": [
+          "decision",
+          "payout",
+          "reason",
+          "policy_section"
+        ],
+        "title": "DecisionIn",
+        "description": "A decision on a claim: approve with a payout, or decline or refer with none."
+      },
+      "EndRunIn": {
+        "properties": {
+          "summary": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Summary",
+            "description": "The summary for the handlers."
+          }
+        },
+        "type": "object",
+        "required": [
+          "summary"
+        ],
+        "title": "EndRunIn",
+        "description": "The end of a run, with its summary for the handlers."
+      },
+      "FailedRun": {
+        "properties": {
+          "thread_id": {
+            "type": "string",
+            "title": "Thread Id"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "failed_at": {
+            "type": "string",
+            "title": "Failed At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "thread_id",
+          "reason",
+          "failed_at"
+        ],
+        "title": "FailedRun",
+        "description": "A run of the agent that ended without deciding the claim."
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "Handler": {
+        "properties": {
+          "handler_id": {
+            "type": "string",
+            "title": "Handler Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "can_approve_over_limit": {
+            "type": "boolean",
+            "title": "Can Approve Over Limit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "handler_id",
+          "name",
+          "role",
+          "can_approve_over_limit"
+        ],
+        "title": "Handler",
+        "description": "A claims handler."
+      },
+      "Health": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "Health",
+        "description": "The backend's health."
+      },
+      "Instructions": {
+        "properties": {
+          "queue": {
+            "type": "string",
+            "title": "Queue",
+            "description": "The queue agent's instructions."
+          },
+          "claim": {
+            "type": "string",
+            "title": "Claim",
+            "description": "The claim agent's instructions."
+          }
+        },
+        "type": "object",
+        "required": [
+          "queue",
+          "claim"
+        ],
+        "title": "Instructions",
+        "description": "The agents' instructions, as Markdown."
+      },
+      "Item": {
+        "properties": {
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "amount": {
+            "type": "number",
+            "title": "Amount",
+            "description": "US dollars."
+          }
+        },
+        "type": "object",
+        "required": [
+          "description",
+          "category",
+          "amount"
+        ],
+        "title": "Item",
+        "description": "One item claimed for."
+      },
+      "Payment": {
+        "properties": {
+          "amount": {
+            "type": "number",
+            "title": "Amount",
+            "description": "US dollars."
+          },
+          "authorized_by": {
+            "type": "string",
+            "title": "Authorized By",
+            "description": "A handler's ID, or agent."
+          },
+          "authorized_by_name": {
+            "type": "string",
+            "title": "Authorized By Name"
+          },
+          "paid_at": {
+            "type": "string",
+            "title": "Paid At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "amount",
+          "authorized_by",
+          "authorized_by_name",
+          "paid_at"
+        ],
+        "title": "Payment",
+        "description": "A payment of a claim, and who authorized it."
+      },
+      "PaymentIn": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d{0,2}0*$"
+              }
+            ],
+            "title": "Amount",
+            "description": "US dollars: the approved payout."
+          }
+        },
+        "type": "object",
+        "required": [
+          "amount"
+        ],
+        "title": "PaymentIn",
+        "description": "A payment of an approved claim."
+      },
+      "PlanLimits": {
+        "properties": {
+          "plan": {
+            "type": "string",
+            "title": "Plan"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "trip_cancellation_max": {
+            "type": "number",
+            "title": "Trip Cancellation Max"
+          },
+          "trip_delay_waiting_hours": {
+            "type": "integer",
+            "title": "Trip Delay Waiting Hours"
+          },
+          "trip_delay_max": {
+            "type": "number",
+            "title": "Trip Delay Max"
+          },
+          "baggage_delay_waiting_hours": {
+            "type": "integer",
+            "title": "Baggage Delay Waiting Hours"
+          },
+          "baggage_delay_max": {
+            "type": "number",
+            "title": "Baggage Delay Max"
+          },
+          "baggage_max": {
+            "type": "number",
+            "title": "Baggage Max"
+          },
+          "per_item_limit": {
+            "type": "number",
+            "title": "Per Item Limit"
+          },
+          "passport_max": {
+            "type": "number",
+            "title": "Passport Max"
+          },
+          "emergency_medical_max": {
+            "type": "number",
+            "title": "Emergency Medical Max"
+          },
+          "deductible": {
+            "type": "number",
+            "title": "Deductible"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan",
+          "name",
+          "trip_cancellation_max",
+          "trip_delay_waiting_hours",
+          "trip_delay_max",
+          "baggage_delay_waiting_hours",
+          "baggage_delay_max",
+          "baggage_max",
+          "per_item_limit",
+          "passport_max",
+          "emergency_medical_max",
+          "deductible"
+        ],
+        "title": "PlanLimits",
+        "description": "A plan's limits, in US dollars, and its waiting periods, in hours."
+      },
+      "Policy": {
+        "properties": {
+          "policy_id": {
+            "type": "string",
+            "title": "Policy Id"
+          },
+          "customer_id": {
+            "type": "string",
+            "title": "Customer Id"
+          },
+          "plan": {
+            "type": "string",
+            "title": "Plan"
+          },
+          "add_ons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Add Ons"
+          },
+          "purchased_on": {
+            "type": "string",
+            "title": "Purchased On"
+          },
+          "sold_through": {
+            "type": "string",
+            "title": "Sold Through"
+          },
+          "trip": {
+            "$ref": "#/components/schemas/Trip"
+          },
+          "travelers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Travelers"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "plan_limits": {
+            "$ref": "#/components/schemas/PlanLimits"
+          },
+          "add_on_details": {
+            "items": {
+              "$ref": "#/components/schemas/AddOn"
+            },
+            "type": "array",
+            "title": "Add On Details"
+          },
+          "deductible_applies_to": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Deductible Applies To",
+            "description": "The claim types the plan's deductible applies to."
+          }
+        },
+        "type": "object",
+        "required": [
+          "policy_id",
+          "customer_id",
+          "plan",
+          "add_ons",
+          "purchased_on",
+          "sold_through",
+          "trip",
+          "travelers",
+          "status",
+          "plan_limits",
+          "add_on_details",
+          "deductible_applies_to"
+        ],
+        "title": "Policy",
+        "description": "A policy, with its plan's limits and its add-ons."
+      },
+      "PreviousClaim": {
+        "properties": {
+          "claim_id": {
+            "type": "string",
+            "title": "Claim Id"
+          },
+          "filed_on": {
+            "type": "string",
+            "title": "Filed On"
+          },
+          "incident_date": {
+            "type": "string",
+            "title": "Incident Date"
+          },
+          "claim_type": {
+            "type": "string",
+            "title": "Claim Type"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "outcome": {
+            "type": "string",
+            "title": "Outcome"
+          },
+          "amount_paid": {
+            "type": "number",
+            "title": "Amount Paid",
+            "description": "US dollars."
+          }
+        },
+        "type": "object",
+        "required": [
+          "claim_id",
+          "filed_on",
+          "incident_date",
+          "claim_type",
+          "summary",
+          "outcome",
+          "amount_paid"
+        ],
+        "title": "PreviousClaim",
+        "description": "A claim the customer made before, and how it ended."
+      },
+      "ReleaseIn": {
+        "properties": {
+          "thread_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Thread Id",
+            "description": "The run that failed."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Reason",
+            "description": "Why it failed."
+          }
+        },
+        "type": "object",
+        "required": [
+          "thread_id",
+          "reason"
+        ],
+        "title": "ReleaseIn",
+        "description": "A failed run on a claim, which releases the claim."
+      },
+      "Run": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "cap": {
+            "type": "integer",
+            "title": "Cap"
+          },
+          "started_at": {
+            "type": "string",
+            "title": "Started At"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At",
+            "description": "Null while the run goes on."
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary",
+            "description": "Null while the run goes on."
+          },
+          "todos": {
+            "items": {
+              "$ref": "#/components/schemas/Todo"
+            },
+            "type": "array",
+            "title": "Todos",
+            "description": "In order."
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "cap",
+          "started_at",
+          "ended_at",
+          "summary",
+          "todos"
+        ],
+        "title": "Run",
+        "description": "A run of the queue agent, with its to-do list."
+      },
+      "RunIn": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Run Id",
+            "description": "The run's ID."
+          },
+          "cap": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Cap",
+            "description": "The most claims the run may start."
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "cap"
+        ],
+        "title": "RunIn",
+        "description": "A run of the queue agent, capped at a number of claims."
+      },
+      "SearchMatch": {
+        "properties": {
+          "document": {
+            "type": "string",
+            "enum": [
+              "policy_wording",
+              "claims_manual"
+            ],
+            "title": "Document"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "section": {
+            "type": "integer",
+            "title": "Section"
+          },
+          "heading": {
+            "type": "string",
+            "title": "Heading"
+          },
+          "lines": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Lines",
+            "description": "Up to three lines, each cut to 300 characters."
+          }
+        },
+        "type": "object",
+        "required": [
+          "document",
+          "title",
+          "section",
+          "heading",
+          "lines"
+        ],
+        "title": "SearchMatch",
+        "description": "A section that mentions a search's phrase, with the lines that mention it."
+      },
+      "Section": {
+        "properties": {
+          "document": {
+            "type": "string",
+            "enum": [
+              "policy_wording",
+              "claims_manual"
+            ],
+            "title": "Document"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "The document's title, such as Claims manual."
+          },
+          "section": {
+            "type": "integer",
+            "title": "Section"
+          },
+          "heading": {
+            "type": "string",
+            "title": "Heading",
+            "description": "Such as 9. Repeat claims."
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "The section's text, without its heading."
+          }
+        },
+        "type": "object",
+        "required": [
+          "document",
+          "title",
+          "section",
+          "heading",
+          "text"
+        ],
+        "title": "Section",
+        "description": "One numbered section of the policy wording or the claims manual."
+      },
+      "SectionHeading": {
+        "properties": {
+          "section": {
+            "type": "integer",
+            "title": "Section"
+          },
+          "heading": {
+            "type": "string",
+            "title": "Heading"
+          }
+        },
+        "type": "object",
+        "required": [
+          "section",
+          "heading"
+        ],
+        "title": "SectionHeading",
+        "description": "One section of a document, by number and heading."
+      },
+      "SignOff": {
+        "properties": {
+          "handler_id": {
+            "type": "string",
+            "title": "Handler Id"
+          },
+          "handler_name": {
+            "type": "string",
+            "title": "Handler Name"
+          },
+          "signed_off_at": {
+            "type": "string",
+            "title": "Signed Off At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "handler_id",
+          "handler_name",
+          "signed_off_at"
+        ],
+        "title": "SignOff",
+        "description": "A handler's sign-off of an approval over the payout approval limit."
+      },
+      "SignOffIn": {
+        "properties": {
+          "handler_id": {
+            "type": "string",
+            "title": "Handler Id",
+            "description": "The handler signing off, such as HND-01."
+          }
+        },
+        "type": "object",
+        "required": [
+          "handler_id"
+        ],
+        "title": "SignOffIn",
+        "description": "A handler's sign-off of an approval over the payout approval limit."
+      },
+      "Step": {
+        "properties": {
+          "step_id": {
+            "type": "integer",
+            "title": "Step Id"
+          },
+          "claim_id": {
+            "type": "string",
+            "title": "Claim Id"
+          },
+          "thread_id": {
+            "type": "string",
+            "title": "Thread Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "tool_call",
+              "tool_result",
+              "read",
+              "reply",
+              "note"
+            ],
+            "title": "Kind"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "step_id",
+          "claim_id",
+          "thread_id",
+          "kind",
+          "detail",
+          "created_at"
+        ],
+        "title": "Step",
+        "description": "One step the agent took on a claim."
+      },
+      "StepIn": {
+        "properties": {
+          "thread_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Thread Id",
+            "description": "The run the step belongs to."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "tool_call",
+              "tool_result",
+              "read",
+              "reply",
+              "note"
+            ],
+            "title": "Kind",
+            "description": "What sort of step it is."
+          },
+          "detail": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Detail",
+            "description": "What happened."
+          }
+        },
+        "type": "object",
+        "required": [
+          "thread_id",
+          "kind",
+          "detail"
+        ],
+        "title": "StepIn",
+        "description": "One step the agent took on a claim."
+      },
+      "Todo": {
+        "properties": {
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "to_do",
+              "in_progress",
+              "done",
+              "left_for_handler"
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "position",
+          "content",
+          "status"
+        ],
+        "title": "Todo",
+        "description": "One item on a run's to-do list."
+      },
+      "TodoIn": {
+        "properties": {
+          "content": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Content",
+            "description": "What is to be done."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "to_do",
+              "in_progress",
+              "done",
+              "left_for_handler"
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "content",
+          "status"
+        ],
+        "title": "TodoIn",
+        "description": "One item on a run's to-do list."
+      },
+      "TodosIn": {
+        "properties": {
+          "todos": {
+            "items": {
+              "$ref": "#/components/schemas/TodoIn"
+            },
+            "type": "array",
+            "title": "Todos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "todos"
+        ],
+        "title": "TodosIn",
+        "description": "A run's whole to-do list, in order."
+      },
+      "Trip": {
+        "properties": {
+          "destination": {
+            "type": "string",
+            "title": "Destination"
+          },
+          "departs_on": {
+            "type": "string",
+            "title": "Departs On"
+          },
+          "returns_on": {
+            "type": "string",
+            "title": "Returns On"
+          },
+          "trip_cost": {
+            "type": "number",
+            "title": "Trip Cost",
+            "description": "US dollars."
+          }
+        },
+        "type": "object",
+        "required": [
+          "destination",
+          "departs_on",
+          "returns_on",
+          "trip_cost"
+        ],
+        "title": "Trip",
+        "description": "The trip a policy covers."
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

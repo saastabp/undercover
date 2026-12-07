@@ -357,9 +357,9 @@ function limitRows(policy: Policy, claimType: string): Row[] {
     ],
   };
   const rows = [...(byType[claimType] ?? [])];
-  const electronics = policy.add_on_details.find(
-    (addOn) => addOn.electronics_per_item_limit !== undefined,
-  )?.electronics_per_item_limit;
+  const electronics = policy.add_on_details
+    .map((addOn) => addOn.electronics_per_item_limit)
+    .find((limit) => limit !== null);
   if (claimType === "baggage" && electronics !== undefined) {
     rows.push(["Electronics per-item limit", <Amount value={electronics} />]);
   }

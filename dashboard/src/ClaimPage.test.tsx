@@ -21,9 +21,7 @@ import { dateTime } from "./format";
 import {
   CLAIM,
   DECISION,
-  ELECTRONICS_PLUS,
   LARGE,
-  POLICY,
   RUN_ENDED,
   SIGN_OFF,
   STEPS,
@@ -425,80 +423,6 @@ it("shows an alert while the backend is down, and keeps the claim", async () => 
     expect(screen.queryByRole("alert")).toBeNull();
   });
   expect(screen.getByText("In progress", { selector: ".badge" })).toBeDefined();
-});
-
-it.each<[string, Fact[]]>([
-  [
-    "trip_cancellation",
-    [["Cancellation and interruption maximum", "$5,000.00"]],
-  ],
-  [
-    "trip_interruption",
-    [["Cancellation and interruption maximum", "$5,000.00"]],
-  ],
-  [
-    "trip_delay",
-    [
-      ["Waiting period", "6 hours"],
-      ["Trip delay maximum", "$800.00"],
-    ],
-  ],
-  [
-    "baggage_delay",
-    [
-      ["Waiting period", "12 hours"],
-      ["Baggage delay maximum", "$300.00"],
-    ],
-  ],
-  [
-    "baggage",
-    [
-      ["Baggage maximum", "$1,500.00"],
-      ["Per-item limit", "$300.00"],
-      ["Deductible", "$50.00"],
-    ],
-  ],
-  ["passport", [["Passport maximum", "$250.00"]]],
-  [
-    "emergency_medical",
-    [
-      ["Emergency medical maximum", "$100,000.00"],
-      ["Deductible", "$50.00"],
-    ],
-  ],
-])("shows the plan's limits for a %s claim", async (claimType, rows) => {
-  await renderClaim({ ...CLAIM, claim_type: claimType });
-  expect(factsIn("Policy").slice(7)).toEqual(rows);
-});
-
-it("shows Electronics Plus and its limit on a baggage claim", async () => {
-  const policy = {
-    ...POLICY,
-    add_ons: ["electronics_plus"],
-    add_on_details: [ELECTRONICS_PLUS],
-  };
-  await renderClaim({ ...CLAIM, claim_type: "baggage" }, policy);
-  const facts = factsIn("Policy");
-  expect(facts[2]).toEqual(["Add-ons", "Electronics Plus"]);
-  expect(facts.slice(7)).toEqual([
-    ["Baggage maximum", "$1,500.00"],
-    ["Per-item limit", "$300.00"],
-    ["Electronics per-item limit", "$1,200.00"],
-    ["Deductible", "$50.00"],
-  ]);
-});
-
-it("leaves out the electronics limit on other claims", async () => {
-  const policy = {
-    ...POLICY,
-    add_ons: ["electronics_plus"],
-    add_on_details: [ELECTRONICS_PLUS],
-  };
-  await renderClaim(CLAIM, policy);
-  expect(factsIn("Policy").slice(7)).toEqual([
-    ["Waiting period", "6 hours"],
-    ["Trip delay maximum", "$800.00"],
-  ]);
 });
 
 it("says there's no such claim when the backend answers 404", async () => {

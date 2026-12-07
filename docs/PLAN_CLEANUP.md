@@ -62,7 +62,7 @@ Nothing checks that the three agree, and the API's documentation has no response
 - Every operation declares a Pydantic response model in `backend/schemas.py`.
 - The functions that read and change records return those models rather than dicts, so pyright checks the shapes all the way from the SQL to the route.
 - FastAPI checks every response against its model and publishes the schemas in `openapi.json`.
-- Every field of a response model is required, with `None` where the value can be null, such as a claim's decision before it's decided. That matches the API today, where every key is always present.
+- Every field of a response model is required, with `None` where the value can be null, such as a claim's decision before it's decided. That matches the API today, where every key is always present, with one exception that Phase 3 found: an add-on's electronics limit (Decision 14).
 
 **The committed schema.** `uv run -m backend.openapi` writes the schema to `backend/openapi.json`, which is committed. A test fails if the committed file differs from the app's schema, and names the command that fixes it.
 
@@ -325,22 +325,24 @@ Success criteria:
 
 Success criteria:
 
-- [ ] `curl localhost:8000/openapi.json` shows that:
+- [x] `curl localhost:8000/openapi.json` shows that:
   - every operation's 200 response is a named schema, a list of one, or for `get_current_run`, a named schema or null;
   - every field of every response schema is required;
   - no parameter or body field is optional.
-- [ ] The operations, their parameters and their request bodies are the same as in the copy saved before Phase 2
-- [ ] These calls return the same JSON before and after the phase, compared as parsed JSON:
+
+  (Checked on the dev server: all 22 operations. The served schema equals the committed `backend/openapi.json`. Two tests in `backend/tests/test_openapi.py` now check the first two points on every run.)
+- [x] The operations, their parameters and their request bodies are the same as in the copy saved before Phase 2. (So are the ten request models.)
+- [x] These calls return the same JSON before and after the phase, compared as parsed JSON:
   - `list_claims`;
   - `get_claim`, for a waiting claim and for a claim decided, signed off and paid through the API;
   - `get_policy`, `get_claim_history`, `list_handlers` and `get_instructions`;
   - `list_sections`, `read_section`, `search_documents` and `list_steps`;
   - `get_current_run`, before and after a run.
 
-  "Before" is the Phase 2 commit, in a scratch worktree. Each side runs on a freshly seeded scratch database.
-- [ ] No function in `backend/routes/`, `backend/claims.py`, `runs.py`, `records.py` or `documents.py` is declared to return `dict[str, Any]`
-- [ ] pytest: `tests/test_layers.py` passes with the record modules importing `schemas.py`
-- [ ] pytest: the schema test passes. It fails when a response model's field is renamed without running `uv run -m backend.openapi` (checked, then put back)
+  "Before" is the Phase 2 commit, in a scratch worktree. Each side runs on a freshly seeded scratch database. (153 calls, timestamps masked: every policy, every customer's history, every section of both documents, four searches, the write operations and three 404s. 151 are the same, key order included. The other two are `get_policy` for POL-2111 and POL-2115, whose add-ons now carry `"electronics_per_item_limit": null`, as Decision 14 chose.)
+- [x] No function in `backend/routes/`, `backend/claims.py`, `runs.py`, `records.py` or `documents.py` is declared to return `dict[str, Any]`
+- [x] pytest: `tests/test_layers.py` passes with the record modules importing `schemas.py`
+- [x] pytest: the schema test passes. It fails when a response model's field is renamed without running `uv run -m backend.openapi`. (Checked in a scratch copy of the backend, renaming `SignOff.handler_name`: the test failed with "backend/openapi.json is out of date: run `uv run -m backend.openapi`". The repo wasn't changed.)
 - [ ] pyright and `npm run check` pass
 
 ## Phase 4: the agent's layout
@@ -528,6 +530,10 @@ The request for filters and pages left these open. The recommendations were acce
 11. **25 per page by default.** Today's 25 claims fit on one page, so the queue looks as it does now until someone chooses 10 or 50.
 12. **The view goes in the address.** A reload or a shared link then shows the same claims, and the browser's Back button works as it does in most lists. The alternative, keeping the view only in the page's memory, would lose it on every reload, and on every visit to a claim and back.
 13. **The paging bar sits below the list and sticks to the bottom of the screen.** That keeps it visible, as `docs/BRAND.md` asks, without covering the counts or the run panel at the top. Controls above the list would scroll off as soon as someone reads down a page of 50.
+
+Building Phase 3 turned up one more, decided on 2026-12-07.
+
+14. **An add-on's electronics limit is required, and null when it has none.** Only Electronics Plus has `electronics_per_item_limit`; the other add-ons used to leave the key out. Making it required and nullable keeps the rule that every response field is present, with no exception, and the generated type becomes `number | null`. The cost is that `get_policy`'s JSON gains that `null` on the other add-ons, and the agent's model sees it. The dashboard's check for the limit changed in the same phase, because it looked for the key's presence and would have found the wrong add-on.
 
 ## Not in this plan
 

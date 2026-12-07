@@ -4,11 +4,23 @@ import json
 import logging
 import sqlite3
 from dataclasses import dataclass
-from typing import Any, NoReturn
+from typing import NoReturn
 
 from backend.db import cents, dollars, now, setting
 from backend.errors import RuleError
-from backend.schemas import ClaimStatus, DecisionKind, PaymentState, StepKind
+from backend.schemas import (
+    Claim,
+    ClaimStatus,
+    ClaimSummary,
+    Decision,
+    DecisionKind,
+    FailedRun,
+    Payment,
+    PaymentState,
+    SignOff,
+    Step,
+    StepKind,
+)
 
 logger = logging.getLogger("undercover.claims")
 
@@ -71,8 +83,8 @@ ORDER BY failure_id
 
 
 @dataclass(frozen=True)
-class Decision:
-    """A decision on a claim, as the agent records it.
+class NewDecision:
+    """A decision on a claim, as the agent sends it to be recorded.
 
     Parameters
     ----------
@@ -114,7 +126,7 @@ def payment_state(paid: bool, signed_off: bool) -> PaymentState | None:
     return None
 
 
-def list_claims(db: sqlite3.Connection) -> list[dict[str, Any]]:
+def list_claims(db: sqlite3.Connection) -> list[ClaimSummary]:
     """List the claims queue, oldest first.
 
     Parameters
@@ -124,26 +136,26 @@ def list_claims(db: sqlite3.Connection) -> list[dict[str, Any]]:
 
     Returns
     -------
-    list[dict[str, Any]]
+    list[ClaimSummary]
         One summary per claim, ordered by date submitted, then claim ID.
     """
     return [
-        {
-            "claim_id": row["claim_id"],
-            "submitted_on": row["submitted_on"],
-            "customer_name": row["customer_name"],
-            "claim_type": row["claim_type"],
-            "amount_claimed": dollars(row["amount_claimed_cents"]),
-            "status": row["status"],
-            "decision": row["decision"],
-            "payout": _money(row["payout_cents"]),
-            "payment": payment_state(bool(row["paid"]), bool(row["signed_off"])),
-        }
+        ClaimSummary(
+            claim_id=row["claim_id"],
+            submitted_on=row["submitted_on"],
+            customer_name=row["customer_name"],
+            claim_type=row["claim_type"],
+            amount_claimed=dollars(row["amount_claimed_cents"]),
+            status=row["status"],
+            decision=row["decision"],
+            payout=_money(row["payout_cents"]),
+            payment=payment_state(bool(row["paid"]), bool(row["signed_off"])),
+        )
         for row in db.execute(QUEUE_SQL)
     ]
 
 
-def get_claim(db: sqlite3.Connection, claim_id: str) -> dict[str, Any] | None:
+def get_claim(db: sqlite3.Connection, claim_id: str) -> Claim | None:
     """Get one claim in full, with its decision, sign-off and payment.
 
     Parameters
@@ -155,7 +167,7 @@ def get_claim(db: sqlite3.Connection, claim_id: str) -> dict[str, Any] | None:
 
     Returns
     -------
-    dict[str, Any] or None
+    Claim or None
         The claim, or None if there is no such claim. Its decision, sign-off and
         payment are each None until they exist. Its failed runs are listed
         oldest first.
@@ -166,28 +178,31 @@ def get_claim(db: sqlite3.Connection, claim_id: str) -> dict[str, Any] | None:
     decision = db.execute(DECISION_SQL, (claim_id,)).fetchone()
     sign_off = db.execute(SIGN_OFF_SQL, (claim_id,)).fetchone()
     payment = db.execute(PAYMENT_SQL, (claim_id,)).fetchone()
-    failed_runs = [dict(r) for r in db.execute(FAILED_RUNS_SQL, (claim_id,))]
-    return {
-        "claim_id": row["claim_id"],
-        "policy_id": row["policy_id"],
-        "customer_id": row["customer_id"],
-        "customer_name": row["customer_name"],
-        "claim_type": row["claim_type"],
-        "submitted_on": row["submitted_on"],
-        "incident_date": row["incident_date"],
-        "incident_location": row["incident_location"],
-        "summary": row["summary"],
-        "story": row["story"],
-        "items": json.loads(row["items"]),
-        "documents": json.loads(row["documents"]),
-        "amount_claimed": dollars(row["amount_claimed_cents"]),
-        "status": row["status"],
-        "decision": _decision(decision),
-        "sign_off": _sign_off(sign_off),
-        "payment": _payment(payment),
-        "payment_state": payment_state(payment is not None, sign_off is not None),
-        "failed_runs": failed_runs,
-    }
+    failed_runs = [
+        FailedRun.model_validate(dict(r))
+        for r in db.execute(FAILED_RUNS_SQL, (claim_id,))
+    ]
+    return Claim(
+        claim_id=row["claim_id"],
+        policy_id=row["policy_id"],
+        customer_id=row["customer_id"],
+        customer_name=row["customer_name"],
+        claim_type=row["claim_type"],
+        submitted_on=row["submitted_on"],
+        incident_date=row["incident_date"],
+        incident_location=row["incident_location"],
+        summary=row["summary"],
+        story=row["story"],
+        items=json.loads(row["items"]),
+        documents=json.loads(row["documents"]),
+        amount_claimed=dollars(row["amount_claimed_cents"]),
+        status=row["status"],
+        decision=_decision(decision),
+        sign_off=_sign_off(sign_off),
+        payment=_payment(payment),
+        payment_state=payment_state(payment is not None, sign_off is not None),
+        failed_runs=failed_runs,
+    )
 
 
 def move(
@@ -298,7 +313,7 @@ def release_claim(
 
 def record_step(
     db: sqlite3.Connection, claim_id: str, thread_id: str, kind: StepKind, detail: str
-) -> dict[str, Any]:
+) -> Step:
     """Record one step the agent took on a claim.
 
     Parameters
@@ -316,7 +331,7 @@ def record_step(
 
     Returns
     -------
-    dict[str, Any]
+    Step
         The step as recorded, with its ID and time.
 
     Raises
@@ -324,31 +339,26 @@ def record_step(
     RuleError
         404 if there is no such claim.
     """
-    created_at = now()
     with db:
         _status(db, claim_id)
-        step_id = db.execute(
+        # fetchall runs the INSERT to the end before the transaction commits.
+        (row,) = db.execute(
             "INSERT INTO steps (claim_id, thread_id, kind, detail, created_at) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (claim_id, thread_id, kind, detail, created_at),
-        ).lastrowid
+            "VALUES (?, ?, ?, ?, ?) "
+            "RETURNING step_id, claim_id, thread_id, kind, detail, created_at",
+            (claim_id, thread_id, kind, detail, now()),
+        ).fetchall()
+    step = Step.model_validate(dict(row))
     logger.info(
         "step.recorded claim_id=%s step_id=%s kind=%s",
         claim_id,
-        step_id,
+        step.step_id,
         kind,
     )
-    return {
-        "step_id": step_id,
-        "claim_id": claim_id,
-        "thread_id": thread_id,
-        "kind": kind,
-        "detail": detail,
-        "created_at": created_at,
-    }
+    return step
 
 
-def list_steps(db: sqlite3.Connection, claim_id: str) -> list[dict[str, Any]]:
+def list_steps(db: sqlite3.Connection, claim_id: str) -> list[Step]:
     """List the steps the agent took on a claim, in the order it took them.
 
     Parameters
@@ -360,7 +370,7 @@ def list_steps(db: sqlite3.Connection, claim_id: str) -> list[dict[str, Any]]:
 
     Returns
     -------
-    list[dict[str, Any]]
+    list[Step]
         The steps, oldest first.
 
     Raises
@@ -369,10 +379,14 @@ def list_steps(db: sqlite3.Connection, claim_id: str) -> list[dict[str, Any]]:
         404 if there is no such claim.
     """
     _status(db, claim_id)
-    return [dict(row) for row in db.execute(STEPS_SQL, (claim_id,))]
+    return [
+        Step.model_validate(dict(row)) for row in db.execute(STEPS_SQL, (claim_id,))
+    ]
 
 
-def record_decision(db: sqlite3.Connection, claim_id: str, decision: Decision) -> None:
+def record_decision(
+    db: sqlite3.Connection, claim_id: str, decision: NewDecision
+) -> None:
     """Record the agent's decision on a claim in progress.
 
     An approval over the payout approval limit waits for a handler's sign-off.
@@ -384,7 +398,7 @@ def record_decision(db: sqlite3.Connection, claim_id: str, decision: Decision) -
         An open connection.
     claim_id : str
         The claim's ID.
-    decision : Decision
+    decision : NewDecision
         The decision, its payout, its reason and the relevant policy section.
 
     Raises
@@ -608,37 +622,37 @@ def _money(amount_cents: int | None) -> float | None:
     return dollars(amount_cents)
 
 
-def _decision(row: sqlite3.Row | None) -> dict[str, Any] | None:
+def _decision(row: sqlite3.Row | None) -> Decision | None:
     """Shape a decision row for the API."""
     if row is None:
         return None
-    return {
-        "decision": row["decision"],
-        "payout": dollars(row["payout_cents"]),
-        "reason": row["reason"],
-        "policy_section": row["policy_section"],
-        "decided_at": row["decided_at"],
-    }
+    return Decision(
+        decision=row["decision"],
+        payout=dollars(row["payout_cents"]),
+        reason=row["reason"],
+        policy_section=row["policy_section"],
+        decided_at=row["decided_at"],
+    )
 
 
-def _sign_off(row: sqlite3.Row | None) -> dict[str, Any] | None:
+def _sign_off(row: sqlite3.Row | None) -> SignOff | None:
     """Shape a sign-off row for the API."""
     if row is None:
         return None
-    return {
-        "handler_id": row["handler_id"],
-        "handler_name": row["name"],
-        "signed_off_at": row["signed_off_at"],
-    }
+    return SignOff(
+        handler_id=row["handler_id"],
+        handler_name=row["name"],
+        signed_off_at=row["signed_off_at"],
+    )
 
 
-def _payment(row: sqlite3.Row | None) -> dict[str, Any] | None:
+def _payment(row: sqlite3.Row | None) -> Payment | None:
     """Shape a payment row for the API, naming who authorized it."""
     if row is None:
         return None
-    return {
-        "amount": dollars(row["amount_cents"]),
-        "authorized_by": row["authorized_by"],
-        "authorized_by_name": row["name"] or AGENT_NAME,
-        "paid_at": row["paid_at"],
-    }
+    return Payment(
+        amount=dollars(row["amount_cents"]),
+        authorized_by=row["authorized_by"],
+        authorized_by_name=row["name"] or AGENT_NAME,
+        paid_at=row["paid_at"],
+    )

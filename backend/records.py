@@ -2,9 +2,9 @@
 
 import json
 import sqlite3
-from typing import Any
 
 from backend.db import setting
+from backend.schemas import AddOn, ClaimHistory, Handler, Policy
 
 POLICY_SQL = "SELECT data FROM policies WHERE policy_id = ?"
 PLAN_SQL = "SELECT data FROM plans WHERE plan = ?"
@@ -17,7 +17,7 @@ ORDER BY handler_id
 """
 
 
-def get_policy(db: sqlite3.Connection, policy_id: str) -> dict[str, Any] | None:
+def get_policy(db: sqlite3.Connection, policy_id: str) -> Policy | None:
     """Get a policy with its plan's limits and its add-ons.
 
     Parameters
@@ -29,27 +29,33 @@ def get_policy(db: sqlite3.Connection, policy_id: str) -> dict[str, Any] | None:
 
     Returns
     -------
-    dict[str, Any] or None
+    Policy or None
         The policy, with its plan's limits, the details of each add-on it has and
-        what the deductible applies to; or None if there is no such policy.
+        what the deductible applies to; or None if there is no such policy. An
+        add-on that doesn't raise the electronics limit has None as its limit.
     """
     row = db.execute(POLICY_SQL, (policy_id,)).fetchone()
     if row is None:
         return None
     policy = json.loads(row["data"])
     plan = db.execute(PLAN_SQL, (policy["plan"],)).fetchone()
-    add_ons = [json.loads(r["data"]) for r in db.execute(ADD_ONS_SQL)]
-    return {
-        **policy,
-        "plan_limits": json.loads(plan["data"]),
-        "add_on_details": [a for a in add_ons if a["add_on"] in policy["add_ons"]],
-        "deductible_applies_to": setting(db, "deductible_applies_to"),
-    }
+    add_ons = [
+        AddOn.model_validate(
+            {"electronics_per_item_limit": None, **json.loads(r["data"])}
+        )
+        for r in db.execute(ADD_ONS_SQL)
+    ]
+    return Policy.model_validate(
+        {
+            **policy,
+            "plan_limits": json.loads(plan["data"]),
+            "add_on_details": [a for a in add_ons if a.add_on in policy["add_ons"]],
+            "deductible_applies_to": setting(db, "deductible_applies_to"),
+        }
+    )
 
 
-def get_claim_history(
-    db: sqlite3.Connection, customer_id: str
-) -> dict[str, Any] | None:
+def get_claim_history(db: sqlite3.Connection, customer_id: str) -> ClaimHistory | None:
     """Get a customer's previous claims, without their personal details.
 
     Parameters
@@ -61,7 +67,7 @@ def get_claim_history(
 
     Returns
     -------
-    dict[str, Any] or None
+    ClaimHistory or None
         The customer's ID and previous claims, or None if there is no such
         customer.
     """
@@ -69,10 +75,10 @@ def get_claim_history(
     if row is None:
         return None
     previous_claims = json.loads(row["data"])["previous_claims"]
-    return {"customer_id": customer_id, "previous_claims": previous_claims}
+    return ClaimHistory(customer_id=customer_id, previous_claims=previous_claims)
 
 
-def list_handlers(db: sqlite3.Connection) -> list[dict[str, Any]]:
+def list_handlers(db: sqlite3.Connection) -> list[Handler]:
     """List the claims handlers.
 
     Parameters
@@ -82,11 +88,8 @@ def list_handlers(db: sqlite3.Connection) -> list[dict[str, Any]]:
 
     Returns
     -------
-    list[dict[str, Any]]
+    list[Handler]
         Each handler's ID, name and role, and whether they can approve payouts
         over the limit, in order of ID.
     """
-    return [
-        {**dict(row), "can_approve_over_limit": bool(row["can_approve_over_limit"])}
-        for row in db.execute(HANDLERS_SQL)
-    ]
+    return [Handler.model_validate(dict(row)) for row in db.execute(HANDLERS_SQL)]

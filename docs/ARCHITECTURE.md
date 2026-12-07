@@ -93,6 +93,7 @@ flowchart TB
 | Wording and manual sections: list, read, search | `backend/documents.py` | Harness Phase 1; Cleanup Phase 2 adds the instruction files |
 | SQLite: tables, seed, connections | `backend/db.py` | Phase 1 |
 | Reset | `backend/reset.py` | Phase 1 |
+| OpenAPI schema writer, `uv run -m backend.openapi`: imports the app and writes `backend/openapi.json`, calling nothing else | `backend/openapi.py` | Cleanup Phase 3 |
 | Vite `/api` proxy | `dashboard/vite.config.ts` | the skeleton |
 | Vite `/api` proxy's target from `UNDERCOVER_API_URL` | `dashboard/vite.config.ts` | Phase 4 |
 | Command line | `agent/__main__.py` | Phase 3; Phase 6 goes on past a failed claim; Harness Phase 3 runs the queue agent, with `--cap` |

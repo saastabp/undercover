@@ -27,6 +27,7 @@ from backend import logs
 from backend.db import init_db
 from backend.errors import RuleError
 from backend.routes import claims, documents, records, runs
+from backend.schemas import Health
 
 logs.setup()
 logger = logging.getLogger("undercover.backend")
@@ -208,9 +209,9 @@ def _log_error(response: Response, exc: Exception) -> None:
 
 
 @app.get("/api/health", operation_id="health")
-def health() -> dict[str, str]:
+def health() -> Health:
     """Check that the backend is running."""
-    return {"status": "ok"}
+    return Health(status="ok")
 
 
 for router in ROUTERS:

@@ -1,9 +1,13 @@
-"""The API's names and request models.
+"""The API's names, request models and response models.
 
 Each set of names, such as the claim states, is defined once here as a
 ``Literal`` type. The rule modules type their constants with them, so pyright
 catches a misspelling. This module imports nothing from the backend, so every
 other module can import it.
+
+Every field of a response model is required, with ``None`` where the value can
+be null, so every key is always present in a response. Each model lists its
+fields in the order the API returns them.
 """
 
 from decimal import Decimal
@@ -118,3 +122,252 @@ class ConfirmPaymentIn(BaseModel):
 
     handler_id: str = Field(description="The handler confirming, such as HND-02.")
     amount: Money = Field(gt=0, description="US dollars: the approved payout.")
+
+
+class Health(BaseModel):
+    """The backend's health."""
+
+    status: str
+
+
+class ClaimSummary(BaseModel):
+    """One claim in the queue, with where its decision and payment stand."""
+
+    claim_id: str
+    submitted_on: str
+    customer_name: str
+    claim_type: str
+    amount_claimed: float = Field(description="US dollars.")
+    status: ClaimStatus
+    decision: DecisionKind | None = Field(description="Null until decided.")
+    payout: float | None = Field(description="US dollars; null until decided.")
+    payment: PaymentState | None = Field(
+        description="Null until the claim is signed off or paid."
+    )
+
+
+class Item(BaseModel):
+    """One item claimed for."""
+
+    description: str
+    category: str
+    amount: float = Field(description="US dollars.")
+
+
+class ClaimDocument(BaseModel):
+    """A document sent with a claim, such as a receipt."""
+
+    name: str
+    type: str
+    content: str
+
+
+class Decision(BaseModel):
+    """The agent's decision on a claim."""
+
+    decision: DecisionKind
+    payout: float = Field(description="US dollars; 0 unless approved.")
+    reason: str
+    policy_section: str
+    decided_at: str
+
+
+class SignOff(BaseModel):
+    """A handler's sign-off of an approval over the payout approval limit."""
+
+    handler_id: str
+    handler_name: str
+    signed_off_at: str
+
+
+class Payment(BaseModel):
+    """A payment of a claim, and who authorized it."""
+
+    amount: float = Field(description="US dollars.")
+    authorized_by: str = Field(description="A handler's ID, or agent.")
+    authorized_by_name: str
+    paid_at: str
+
+
+class FailedRun(BaseModel):
+    """A run of the agent that ended without deciding the claim."""
+
+    thread_id: str
+    reason: str
+    failed_at: str
+
+
+class Claim(BaseModel):
+    """A claim in full, with its decision, sign-off, payment and failed runs."""
+
+    claim_id: str
+    policy_id: str
+    customer_id: str
+    customer_name: str
+    claim_type: str
+    submitted_on: str
+    incident_date: str
+    incident_location: str
+    summary: str
+    story: str
+    items: list[Item]
+    documents: list[ClaimDocument]
+    amount_claimed: float = Field(description="US dollars.")
+    status: ClaimStatus
+    decision: Decision | None = Field(description="Null until decided.")
+    sign_off: SignOff | None = Field(description="Null until signed off.")
+    payment: Payment | None = Field(description="Null until paid.")
+    payment_state: PaymentState | None = Field(
+        description="Null until the claim is signed off or paid."
+    )
+    failed_runs: list[FailedRun] = Field(description="Oldest first.")
+
+
+class Step(BaseModel):
+    """One step the agent took on a claim."""
+
+    step_id: int
+    claim_id: str
+    thread_id: str
+    kind: StepKind
+    detail: str
+    created_at: str
+
+
+class Trip(BaseModel):
+    """The trip a policy covers."""
+
+    destination: str
+    departs_on: str
+    returns_on: str
+    trip_cost: float = Field(description="US dollars.")
+
+
+class PlanLimits(BaseModel):
+    """A plan's limits, in US dollars, and its waiting periods, in hours."""
+
+    plan: str
+    name: str
+    trip_cancellation_max: float
+    trip_delay_waiting_hours: int
+    trip_delay_max: float
+    baggage_delay_waiting_hours: int
+    baggage_delay_max: float
+    baggage_max: float
+    per_item_limit: float
+    passport_max: float
+    emergency_medical_max: float
+    deductible: float
+
+
+class AddOn(BaseModel):
+    """An add-on to a policy, and what it changes."""
+
+    add_on: str
+    name: str
+    effect: str
+    electronics_per_item_limit: float | None = Field(
+        description="US dollars; null unless the add-on raises the electronics limit."
+    )
+
+
+class Policy(BaseModel):
+    """A policy, with its plan's limits and its add-ons."""
+
+    policy_id: str
+    customer_id: str
+    plan: str
+    add_ons: list[str]
+    purchased_on: str
+    sold_through: str
+    trip: Trip
+    travelers: list[str]
+    status: str
+    plan_limits: PlanLimits
+    add_on_details: list[AddOn]
+    deductible_applies_to: list[str] = Field(
+        description="The claim types the plan's deductible applies to."
+    )
+
+
+class PreviousClaim(BaseModel):
+    """A claim the customer made before, and how it ended."""
+
+    claim_id: str
+    filed_on: str
+    incident_date: str
+    claim_type: str
+    summary: str
+    outcome: str
+    amount_paid: float = Field(description="US dollars.")
+
+
+class ClaimHistory(BaseModel):
+    """A customer's previous claims, without their personal details."""
+
+    customer_id: str
+    previous_claims: list[PreviousClaim]
+
+
+class Handler(BaseModel):
+    """A claims handler."""
+
+    handler_id: str
+    name: str
+    role: str
+    can_approve_over_limit: bool
+
+
+class Instructions(BaseModel):
+    """The agents' instructions, as Markdown."""
+
+    queue: str = Field(description="The queue agent's instructions.")
+    claim: str = Field(description="The claim agent's instructions.")
+
+
+class SectionHeading(BaseModel):
+    """One section of a document, by number and heading."""
+
+    section: int
+    heading: str
+
+
+class Section(BaseModel):
+    """One numbered section of the policy wording or the claims manual."""
+
+    document: DocumentName
+    title: str = Field(description="The document's title, such as Claims manual.")
+    section: int
+    heading: str = Field(description="Such as 9. Repeat claims.")
+    text: str = Field(description="The section's text, without its heading.")
+
+
+class SearchMatch(BaseModel):
+    """A section that mentions a search's phrase, with the lines that mention it."""
+
+    document: DocumentName
+    title: str
+    section: int
+    heading: str
+    lines: list[str] = Field(
+        description="Up to three lines, each cut to 300 characters."
+    )
+
+
+class Todo(BaseModel):
+    """One item on a run's to-do list."""
+
+    position: int
+    content: str
+    status: TodoStatus
+
+
+class Run(BaseModel):
+    """A run of the queue agent, with its to-do list."""
+
+    run_id: str
+    cap: int
+    started_at: str
+    ended_at: str | None = Field(description="Null while the run goes on.")
+    summary: str | None = Field(description="Null while the run goes on.")
+    todos: list[Todo] = Field(description="In order.")

@@ -150,6 +150,19 @@ def test_get_policy_with_an_add_on(client):
     assert policy["add_on_details"][0]["electronics_per_item_limit"] == 1200
 
 
+def test_an_add_on_without_an_electronics_limit_has_null(client):
+    policy = client.get("/api/policies/POL-2111").json()
+    assert policy["add_on_details"] == [
+        {
+            "add_on": "adventure_sports",
+            "name": "Adventure Sports",
+            "effect": "Covers injuries from the adventure sports listed in the "
+            "policy wording.",
+            "electronics_per_item_limit": None,
+        }
+    ]
+
+
 def test_claim_history_has_no_personal_details(client):
     response = client.get("/api/customers/CUS-3001/history")
     history = response.json()

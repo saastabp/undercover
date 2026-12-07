@@ -4,12 +4,11 @@ The policy wording and the claims manual are split into sections to look up.
 The agents' instructions are served whole.
 """
 
-from dataclasses import dataclass
 from pathlib import Path
 from typing import TypeGuard
 
 from backend.db import DATA_DIR
-from backend.schemas import DocumentName
+from backend.schemas import DocumentName, Instructions, SearchMatch, Section
 
 DOCUMENTS: dict[DocumentName, tuple[str, Path]] = {
     "policy_wording": ("Policy wording", DATA_DIR / "policy_wording.md"),
@@ -22,31 +21,6 @@ INSTRUCTION_FILES = {
     "queue": INSTRUCTIONS / "queue.md",
     "claim": INSTRUCTIONS / "claim.md",
 }
-
-
-@dataclass(frozen=True)
-class Section:
-    """One numbered section of a document.
-
-    Parameters
-    ----------
-    document : DocumentName
-        The document's name, ``policy_wording`` or ``claims_manual``.
-    title : str
-        The document's title, such as ``Claims manual``.
-    section : int
-        The section's number.
-    heading : str
-        The section's heading, such as ``9. Repeat claims``.
-    text : str
-        The section's text, without its heading.
-    """
-
-    document: DocumentName
-    title: str
-    section: int
-    heading: str
-    text: str
 
 
 def is_document(name: str) -> TypeGuard[DocumentName]:
@@ -84,11 +58,19 @@ def sections(document: DocumentName) -> list[Section]:
     for part in path.read_text().split("\n## ")[1:]:
         heading, _, text = part.partition("\n")
         number = int(heading.split(".", 1)[0])
-        found.append(Section(document, title, number, heading.strip(), text.strip()))
+        found.append(
+            Section(
+                document=document,
+                title=title,
+                section=number,
+                heading=heading.strip(),
+                text=text.strip(),
+            )
+        )
     return found
 
 
-def search(query: str) -> list[dict[str, object]]:
+def search(query: str) -> list[SearchMatch]:
     """Find the sections of both documents that mention a word or phrase.
 
     The match ignores case. Each section found comes with up to three of its
@@ -102,12 +84,12 @@ def search(query: str) -> list[dict[str, object]]:
 
     Returns
     -------
-    list[dict[str, object]]
+    list[SearchMatch]
         Each section found: its document, title, number, heading and lines.
 
     Examples
     --------
-    >>> [found["heading"] for found in search("monkey")]
+    >>> [found.heading for found in search("monkey")]
     ['7. Interpretation notes']
     """
     needle = query.lower()
@@ -121,27 +103,29 @@ def search(query: str) -> list[dict[str, object]]:
             ]
             if lines or needle in section.heading.lower():
                 found.append(
-                    {
-                        "document": section.document,
-                        "title": section.title,
-                        "section": section.section,
-                        "heading": section.heading,
-                        "lines": lines[:SEARCH_LINES],
-                    }
+                    SearchMatch(
+                        document=section.document,
+                        title=section.title,
+                        section=section.section,
+                        heading=section.heading,
+                        lines=lines[:SEARCH_LINES],
+                    )
                 )
     return found
 
 
-def instructions() -> dict[str, str]:
+def instructions() -> Instructions:
     """Read the agents' instructions from their files.
 
     Returns
     -------
-    dict[str, str]
-        The queue agent's instructions under ``queue``, and the claim agent's
-        under ``claim``.
+    Instructions
+        The queue agent's instructions and the claim agent's.
     """
-    return {agent: path.read_text() for agent, path in INSTRUCTION_FILES.items()}
+    return Instructions(
+        queue=INSTRUCTION_FILES["queue"].read_text(),
+        claim=INSTRUCTION_FILES["claim"].read_text(),
+    )
 
 
 def _excerpt(line: str, needle: str) -> str:
