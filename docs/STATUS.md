@@ -1,6 +1,16 @@
 # Status
 
-The pilot is built: all six phases of `docs/PLAN.md` are done. The harness (`docs/PLAN_HARNESS.md`) is built: all five phases are done. `docs/ARCHITECTURE.md` maps the components and how control passes between them.
+The pilot is built: all six phases of `docs/PLAN.md` are done. The harness (`docs/PLAN_HARNESS.md`) is built: all five phases are done. The review fixes, code cleanup, and queue filters and pages (`docs/PLAN_CLEANUP.md`) are under way. `docs/ARCHITECTURE.md` maps the components and how control passes between them.
+
+## The review fixes and cleanup
+
+- **Phase 1, the bugs.** Four fixes from the code review of the harness:
+  - The queue agent's claims are worked one at a time, even when it asks for several in one turn. Its tool calls run at once, and before this fix the cap check couldn't see claims still being worked, so a run capped at one claim could work three. A refusal at a cap of one now reads "this run's cap of 1 claim is reached".
+  - A run stopped by Ctrl-C records "The run was stopped by KeyboardInterrupt" as its failed run's reason, and as a queue run's summary. Before, it recorded "The run ended without a decision". The claim is still released, and the program still stops.
+  - A claim's page refreshes until it sees the run's closing note, `Run <thread_id> ended`, matched exactly. Before, it stopped at any note, so after a failed run it could stop at the release note just before the closing note.
+  - `start_run` inserts with `ON CONFLICT DO NOTHING`, so the check for a run that already exists and the insert are one statement.
+
+  A killed agent process is now listed under Known issues.
 
 ## The harness
 
@@ -40,6 +50,10 @@ Rechecked in the harness's two capped runs on 2026-12-06, which worked CLM-1001,
 - **Judgment calls aren't always referred.** On CLM-1004 the agent left out a dress bought while the bag was delayed, as "not established as essential". The instructions say to refer a claim that needs a person's judgment.
 
 Until these are fixed, a handler signing off a claim should check the working in the agent's reason, where the CLM-1008 slip shows.
+
+One more, about the harness rather than the decisions:
+
+- **A killed agent leaves its claim in progress.** If the agent's process is killed mid-claim, or the backend is down when the run tries to release the claim, the claim stays `in_progress` and the run stays "Running" on the queue page. Nothing releases it, and the agent can't start it again. In development, `uv run -m backend.reset` is the only way out. A Ctrl-C isn't a kill: the run releases its claim as a failed run, with "The run was stopped by KeyboardInterrupt" as the reason. Durable state, on Week 2 Day 3, is where this gets fixed.
 
 ## How to run it
 

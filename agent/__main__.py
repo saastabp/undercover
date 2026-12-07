@@ -11,7 +11,7 @@ import logging
 import sys
 import uuid
 
-from agent.main import Api, ClaimUnavailableError, report, run, segment
+from agent.main import Api, ClaimUnavailableError, failure, report, run, segment
 from agent.queue import run_queue
 
 logger = logging.getLogger("undercover.agent")
@@ -55,7 +55,7 @@ def work_queue(cap: int | None) -> int:
         outcome = run_queue(run_id, cap, on_report=print)
     except Exception as error:
         logger.exception("queue.run.failed run_id=%s", run_id)
-        print(f"The run failed with {type(error).__name__}: {error}")
+        print(failure(error))
         return 1
     print()
     print(outcome.summary)

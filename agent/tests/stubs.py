@@ -15,26 +15,31 @@ class StubModel(GenericFakeChatModel):
 
 
 def scripted(*turns):
-    """Script a model: each turn is a (tool, args) call, or the final reply."""
+    """Script a model: each turn is a (tool, args) call, a list of calls made at
+    once, or the final reply."""
     messages = []
     for number, turn in enumerate(turns):
         if isinstance(turn, str):
             messages.append(AIMessage(content=turn))
         else:
-            name, args = turn
-            call = {"name": name, "args": args, "id": f"call-{number}"}
-            messages.append(AIMessage(content="", tool_calls=[call]))
+            calls = turn if isinstance(turn, list) else [turn]
+            tool_calls = [
+                {"name": name, "args": args, "id": f"call-{number}-{index}"}
+                for index, (name, args) in enumerate(calls)
+            ]
+            messages.append(AIMessage(content="", tool_calls=tool_calls))
     return StubModel(messages=iter(messages))
 
 
-def failing():
-    """A model that reads the claim, then fails as an unavailable provider would."""
+def failing(error=None):
+    """A model that reads the claim, then fails as an unavailable provider would,
+    or with the error given, such as a Ctrl-C."""
 
     def replies():
         yield AIMessage(
             content="", tool_calls=[{"name": "get_claim", "args": {}, "id": "1"}]
         )
-        raise RuntimeError("The model is unavailable")
+        raise error or RuntimeError("The model is unavailable")
 
     return StubModel(messages=replies())
 

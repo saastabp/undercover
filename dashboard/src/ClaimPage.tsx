@@ -59,15 +59,16 @@ export function ClaimPage({ claimId }: Readonly<{ claimId: string }>) {
   }, [claimId]);
 
   // The agent may yet start a waiting claim, or be working one in progress.
-  // After it decides, it may still pay the claim and reply, so refresh the
-  // claim and its steps until the latest step is a note: every run ends with
-  // one. A claim with no steps has no run to wait for.
+  // After it decides, it may still pay the claim and reply, and a failed run
+  // still records its release, so refresh the claim and its steps until the
+  // latest step is the run's closing note. A claim with no steps has no run
+  // to wait for.
   const status = loaded?.claim.status;
   const lastStep = loaded?.steps.at(-1);
   const live =
     status === "waiting" ||
     status === "in_progress" ||
-    (lastStep !== undefined && lastStep.kind !== "note");
+    (lastStep !== undefined && !closesRun(lastStep));
   useEffect(() => {
     if (!live) {
       return;
@@ -115,6 +116,11 @@ export function ClaimPage({ claimId }: Readonly<{ claimId: string }>) {
       {body}
     </>
   );
+}
+
+/** Whether a step is its run's closing note, the last step the agent records in a run. */
+function closesRun(step: Step): boolean {
+  return step.kind === "note" && step.detail === `Run ${step.thread_id} ended`;
 }
 
 function ClaimDetails({

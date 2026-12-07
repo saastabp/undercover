@@ -46,13 +46,15 @@ def start_run(db: sqlite3.Connection, run_id: str, cap: int) -> None:
     ClaimError
         409 if a run with this ID already exists.
     """
+    # One statement, so two requests can't both start the same run.
     with db:
-        if db.execute(RUN_SQL, (run_id,)).fetchone() is not None:
-            raise ClaimError(409, f"Run {run_id} already exists")
-        db.execute(
-            "INSERT INTO runs (run_id, cap, started_at) VALUES (?, ?, ?)",
+        started = db.execute(
+            "INSERT INTO runs (run_id, cap, started_at) VALUES (?, ?, ?) "
+            "ON CONFLICT (run_id) DO NOTHING",
             (run_id, cap, _now()),
-        )
+        ).rowcount
+    if not started:
+        raise ClaimError(409, f"Run {run_id} already exists")
     logger.info(
         "run.started request_id=%s run_id=%s cap=%s", logs.request_id.get(), run_id, cap
     )

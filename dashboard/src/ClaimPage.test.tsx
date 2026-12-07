@@ -330,6 +330,42 @@ it("refreshes the claim and its steps every 2 seconds until the agent's run ends
   expect(fetchMock).toHaveBeenCalledTimes(ended);
 });
 
+it("keeps refreshing past a failed run's release note, until its closing note", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  const releaseNote: Step = {
+    ...RUN_ENDED,
+    detail:
+      "The run ended without a decision. The claim has failed twice, so it is left for a handler.",
+  };
+  const routes = {
+    ...claimRoutes({ ...CLAIM, status: "left_for_handler" }),
+    [STEPS_PATH]: [...STEPS.slice(0, 3), releaseNote],
+  };
+  const fetchMock = serve(routes);
+  render(<ClaimPage claimId="CLM-1001" />);
+  await screen.findByRole("heading", { level: 1, name: "CLM-1001" });
+
+  const loaded = fetchMock.mock.calls.length;
+  await refresh();
+  expect(fetchMock.mock.calls.length).toBeGreaterThan(loaded);
+
+  Object.assign(routes, {
+    [STEPS_PATH]: [
+      ...STEPS.slice(0, 3),
+      releaseNote,
+      { ...RUN_ENDED, step_id: 8 },
+    ],
+  });
+  await refresh();
+  await waitFor(() => {
+    expect(stepCount()).toBe(5);
+  });
+
+  const ended = fetchMock.mock.calls.length;
+  await act(() => vi.advanceTimersByTimeAsync(10000));
+  expect(fetchMock).toHaveBeenCalledTimes(ended);
+});
+
 it.each<[string, Partial<Claim>, Step[]]>([
   [
     "waiting for sign-off once the agent's run has ended",

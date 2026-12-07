@@ -209,6 +209,19 @@ def test_a_failed_run_returns_the_claim_to_the_queue():
     ]
 
 
+def test_an_interrupted_run_says_so_and_still_stops_the_program():
+    with pytest.raises(KeyboardInterrupt):
+        main.run("CLM-1001", "t-6", failing(KeyboardInterrupt()))
+    claim = api("GET", "/api/claims/CLM-1001")
+    assert claim["status"] == "waiting"
+    reason = "The run was stopped by KeyboardInterrupt"
+    assert claim["failed_runs"][0]["reason"] == reason
+    assert [step["detail"] for step in steps("CLM-1001")[-2:]] == [
+        f"{reason}. The claim is back in the queue.",
+        "Run t-6 ended",
+    ]
+
+
 def test_a_claim_whose_second_run_fails_is_left_for_a_handler():
     main.run("CLM-1001", "t-4", scripted("I can't decide."))
     with pytest.raises(RuntimeError):

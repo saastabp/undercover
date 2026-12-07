@@ -121,6 +121,21 @@ def test_a_run_whose_queue_agent_fails_still_ends_with_the_error():
     assert current["ended_at"] is not None
 
 
+def test_an_interrupted_run_still_ends_and_says_what_stopped_it():
+    def replies():
+        yield AIMessage(
+            content="",
+            tool_calls=[{"name": "list_waiting_claims", "args": {}, "id": "1"}],
+        )
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        run(StubModel(messages=replies()), cap=2)
+    current = api("GET", "/api/runs/current")
+    assert current["summary"] == "The run was stopped by KeyboardInterrupt"
+    assert current["ended_at"] is not None
+
+
 def test_list_waiting_claims_gives_each_claims_id_date_type_and_amount():
     run_of_queue = queue.QueueRun(
         main.Api("run-1"), "run-1", 5, agents(), lambda line: None
@@ -158,6 +173,26 @@ def test_the_cap_stops_the_run_starting_more_claims():
     assert status("CLM-1011") == "waiting"
     assert len(waiting()) == 23
     assert outcome.started == ["CLM-1001", "CLM-1008"]
+
+
+AT_ONCE = [work("CLM-1001"), work("CLM-1008"), work("CLM-1011")]
+
+
+def test_claims_asked_for_in_one_turn_are_held_to_the_cap():
+    outcome, reports = run(scripted(AT_ONCE, "Done."), cap=1)
+    assert len(outcome.started) == 1
+    refused = [r for r in reports if r.endswith("this run's cap of 1 claim is reached")]
+    assert len(refused) == 2
+    assert len(waiting()) == 24
+
+
+def test_claims_asked_for_in_one_turn_are_worked_one_at_a_time(caplog):
+    caplog.set_level(logging.INFO, logger="undercover")
+    outcome, _ = run(scripted(AT_ONCE, "Done."), cap=3)
+    logged = [record.getMessage().split()[0] for record in caplog.records]
+    claim_events = [m for m in logged if m in ("queue.claim.start", "queue.claim.end")]
+    assert claim_events == ["queue.claim.start", "queue.claim.end"] * 3
+    assert sorted(outcome.started) == ["CLM-1001", "CLM-1008", "CLM-1011"]
 
 
 def test_a_claim_that_isnt_waiting_is_not_worked_and_not_counted():

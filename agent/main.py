@@ -313,6 +313,32 @@ def steps_of(message: BaseMessage) -> list[tuple[str, str]]:
     return []
 
 
+def failure(error: BaseException) -> str:
+    """Say what stopped a run, naming the error or the interruption.
+
+    Parameters
+    ----------
+    error : BaseException
+        What stopped the run: an error, or an interruption such as Ctrl-C.
+
+    Returns
+    -------
+    str
+        The reason, for a failed run or a run's summary.
+
+    Examples
+    --------
+    >>> failure(RuntimeError("The model is unavailable"))
+    'The run failed with RuntimeError: The model is unavailable'
+    >>> failure(KeyboardInterrupt())
+    'The run was stopped by KeyboardInterrupt'
+    """
+    name = type(error).__name__
+    if not isinstance(error, Exception):
+        return f"The run was stopped by {name}"
+    return f"The run failed with {name}: {error}"
+
+
 def released(reason: str, status: str) -> str:
     """Say why a run failed and where that leaves its claim.
 
@@ -426,8 +452,9 @@ def run(
     ``MODEL_CALL_LIMIT`` model calls. If the run ends without a decision, or
     fails, the backend records the failed run and releases the claim: back to the
     queue after its first failed run, or left for a handler after its second.
-    Either way, its last step is a note saying the run ended, which tells the
-    dashboard to stop refreshing the claim.
+    An interruption such as Ctrl-C counts as a failed run, and still stops the
+    program. Either way, its last step is a note saying the run ended, which
+    tells the dashboard to stop refreshing the claim.
 
     Parameters
     ----------
@@ -467,8 +494,9 @@ def run(
         _record(api, claim_id, "note", f"Run {thread_id} started")
         for kind, detail in _steps(agent, claim_id, thread_id):
             _record(api, claim_id, kind, detail)
-    except Exception as error:
-        reason = f"The run failed with {type(error).__name__}: {error}"
+    except BaseException as error:
+        # Ctrl-C too, so the failed run says what stopped it.
+        reason = failure(error)
         raise
     finally:
         claim = api.call("GET", path).json()

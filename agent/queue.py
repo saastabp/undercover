@@ -2,6 +2,7 @@
 
 import json
 import logging
+import threading
 import time
 import uuid
 from collections.abc import Callable
@@ -20,6 +21,7 @@ from agent.main import (
     Api,
     ClaimUnavailableError,
     answer,
+    failure,
     model,
     report,
     run,
@@ -77,7 +79,9 @@ class QueueRun:
     """One run of the queue: its cap, and the claims it has started.
 
     The queue tools and the check for missed claims share it, so the cap is
-    enforced in code, not left to the model.
+    enforced in code, not left to the model. Claims are worked one at a time,
+    even when the model asks for several in one turn and their tool calls run
+    at once, so the cap check sees every claim started before it.
 
     Parameters
     ----------
@@ -102,13 +106,16 @@ class QueueRun:
     claim_llm: ClaimModel
     on_report: Reporter
     started: list[str] = field(default_factory=list)
+    _one_at_a_time: threading.Lock = field(
+        default_factory=threading.Lock, init=False, repr=False, compare=False
+    )
 
     def work(self, claim_id: str) -> str:
         """Work one claim with a fresh claim agent, and report how it ended.
 
         A claim started earlier in the run is tried again without counting
         against the cap. Any failure of the claim's run becomes its report, so
-        one bad claim never stops the run.
+        one bad claim never stops the run. Claims are worked one at a time.
 
         Parameters
         ----------
@@ -120,6 +127,11 @@ class QueueRun:
         str
             The claim's one-line report, built from its record.
         """
+        with self._one_at_a_time:
+            return self._work(claim_id)
+
+    def _work(self, claim_id: str) -> str:
+        """Work one claim, within the cap, and report how it ended."""
         if claim_id not in self.started and len(self.started) >= self.cap:
             logger.info(
                 "queue.claim.refused run_id=%s claim_id=%s reason=cap cap=%s",
@@ -127,7 +139,8 @@ class QueueRun:
                 claim_id,
                 self.cap,
             )
-            reason = f"this run's cap of {self.cap} claims is reached"
+            claims = "claim" if self.cap == 1 else "claims"
+            reason = f"this run's cap of {self.cap} {claims} is reached"
             line = f"{claim_id}  not worked: {reason}"
             self.on_report(line)
             return line
@@ -334,8 +347,8 @@ def run_queue(
     """Run the queue agent: plan the run, work up to ``cap`` claims, then summarize.
 
     The run is recorded in the backend, with its to-do list and, at the end, its
-    summary. If the queue agent fails, the run still ends, with the error as its
-    summary.
+    summary. If the queue agent fails, or is interrupted, the run still ends,
+    with what stopped it as its summary.
 
     Parameters
     ----------
@@ -390,8 +403,9 @@ def run_queue(
             config={"configurable": {"thread_id": run_id}},
         )
         summary = result["messages"][-1].text or summary
-    except Exception as error:
-        summary = f"The run failed with {type(error).__name__}: {error}"
+    except BaseException as error:
+        # Ctrl-C too, so the run's summary says what stopped it.
+        summary = failure(error)
         raise
     finally:
         api.call("POST", f"/api/runs/{segment(run_id)}/end", {"summary": summary})
