@@ -1,15 +1,27 @@
-"""The policy wording and the claims manual, split into sections to look up."""
+"""The documents the backend serves.
+
+The policy wording and the claims manual are split into sections to look up.
+The agents' instructions are served whole.
+"""
 
 from dataclasses import dataclass
+from pathlib import Path
+from typing import TypeGuard
 
 from backend.db import DATA_DIR
+from backend.schemas import DocumentName
 
-DOCUMENTS = {
+DOCUMENTS: dict[DocumentName, tuple[str, Path]] = {
     "policy_wording": ("Policy wording", DATA_DIR / "policy_wording.md"),
     "claims_manual": ("Claims manual", DATA_DIR / "claims_manual.md"),
 }
 SEARCH_LINES = 3
 LINE_LIMIT = 300
+INSTRUCTIONS = Path(__file__).parent / "instructions"
+INSTRUCTION_FILES = {
+    "queue": INSTRUCTIONS / "queue.md",
+    "claim": INSTRUCTIONS / "claim.md",
+}
 
 
 @dataclass(frozen=True)
@@ -18,7 +30,7 @@ class Section:
 
     Parameters
     ----------
-    document : str
+    document : DocumentName
         The document's name, ``policy_wording`` or ``claims_manual``.
     title : str
         The document's title, such as ``Claims manual``.
@@ -30,19 +42,35 @@ class Section:
         The section's text, without its heading.
     """
 
-    document: str
+    document: DocumentName
     title: str
     section: int
     heading: str
     text: str
 
 
-def sections(document: str) -> list[Section]:
+def is_document(name: str) -> TypeGuard[DocumentName]:
+    """Say whether a name is one of the documents' names.
+
+    Parameters
+    ----------
+    name : str
+        A name, such as one given in a request's path.
+
+    Returns
+    -------
+    bool
+        True for ``policy_wording`` or ``claims_manual``.
+    """
+    return name in DOCUMENTS
+
+
+def sections(document: DocumentName) -> list[Section]:
     """Split a document into its numbered sections, at its ``## `` headings.
 
     Parameters
     ----------
-    document : str
+    document : DocumentName
         The document's name, ``policy_wording`` or ``claims_manual``.
 
     Returns
@@ -50,11 +78,6 @@ def sections(document: str) -> list[Section]:
     list[Section]
         The sections in order. The opening lines before the first section are left
         out.
-
-    Raises
-    ------
-    KeyError
-        If there is no such document.
     """
     title, path = DOCUMENTS[document]
     found = []
@@ -107,6 +130,18 @@ def search(query: str) -> list[dict[str, object]]:
                     }
                 )
     return found
+
+
+def instructions() -> dict[str, str]:
+    """Read the agents' instructions from their files.
+
+    Returns
+    -------
+    dict[str, str]
+        The queue agent's instructions under ``queue``, and the claim agent's
+        under ``claim``.
+    """
+    return {agent: path.read_text() for agent, path in INSTRUCTION_FILES.items()}
 
 
 def _excerpt(line: str, needle: str) -> str:

@@ -9,7 +9,7 @@ from langgraph.runtime import Runtime
 from agent import __main__ as cli
 from agent import main, queue
 from agent.tests.stubs import StubModel, api, failing, scripted
-from backend.main import INSTRUCTIONS
+from backend.documents import INSTRUCTIONS
 
 REFER = {
     "decision": "refer",

@@ -1,18 +1,17 @@
-"""The UnderCover backend."""
+"""The UnderCover backend: the app, its request logging and its error responses.
+
+The routes for each area of the API are in ``backend/routes/``.
+"""
 
 import json
 import logging
-import sqlite3
 import time
 import uuid
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from dataclasses import asdict
-from decimal import Decimal
-from pathlib import Path
-from typing import Annotated, Any, Literal, Self
+from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi import FastAPI, Request, Response
 from fastapi.exception_handlers import (
     http_exception_handler,
     request_validation_exception_handler,
@@ -20,121 +19,20 @@ from fastapi.exception_handlers import (
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
-from pydantic import BaseModel, Field, model_validator
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import RequestResponseEndpoint
 from starlette.routing import Match
 
-from backend import claims, documents, logs, runs
-from backend.db import cents, connect, init_db, setting
+from backend import logs
+from backend.db import init_db
+from backend.errors import RuleError
+from backend.routes import claims, documents, records, runs
 
-logging.basicConfig(
-    level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s"
-)
+logs.setup()
 logger = logging.getLogger("undercover.backend")
 
-INSTRUCTIONS = Path(__file__).parent / "instructions"
 INTERNAL_ERROR = {"detail": "Internal server error"}
-HANDLERS_SQL = """
-SELECT handler_id, name, role, can_approve_over_limit
-FROM handlers
-ORDER BY handler_id
-"""
-
-Money = Annotated[Decimal, Field(ge=0, decimal_places=2)]
-
-
-class ReleaseIn(BaseModel):
-    """A failed run on a claim, which releases the claim."""
-
-    thread_id: str = Field(min_length=1, description="The run that failed.")
-    reason: str = Field(min_length=1, description="Why it failed.")
-
-
-class RunIn(BaseModel):
-    """A run of the queue agent, capped at a number of claims."""
-
-    run_id: str = Field(min_length=1, description="The run's ID.")
-    cap: int = Field(ge=1, description="The most claims the run may start.")
-
-
-class TodoIn(BaseModel):
-    """One item on a run's to-do list."""
-
-    content: str = Field(min_length=1, description="What is to be done.")
-    status: Literal["to_do", "in_progress", "done", "left_for_handler"]
-
-
-class TodosIn(BaseModel):
-    """A run's whole to-do list, in order."""
-
-    todos: list[TodoIn]
-
-
-class EndRunIn(BaseModel):
-    """The end of a run, with its summary for the handlers."""
-
-    summary: str = Field(min_length=1, description="The summary for the handlers.")
-
-
-class StepIn(BaseModel):
-    """One step the agent took on a claim."""
-
-    thread_id: str = Field(min_length=1, description="The run the step belongs to.")
-    kind: Literal["tool_call", "tool_result", "read", "reply", "note"] = Field(
-        description="What sort of step it is."
-    )
-    detail: str = Field(min_length=1, description="What happened.")
-
-
-class DecisionIn(BaseModel):
-    """A decision on a claim: approve with a payout, or decline or refer with none."""
-
-    decision: Literal["approve", "decline", "refer"]
-    payout: Money = Field(description="US dollars; above 0 to approve, else 0.")
-    reason: str = Field(min_length=1, description="Two or three sentences.")
-    policy_section: str = Field(
-        min_length=1, description="The relevant section of the policy wording."
-    )
-
-    @model_validator(mode="after")
-    def payout_fits_decision(self) -> Self:
-        """Check that an approval pays something and nothing else does.
-
-        Returns
-        -------
-        Self
-            The decision, unchanged.
-
-        Raises
-        ------
-        ValueError
-            If the payout doesn't fit the decision.
-        """
-        if self.decision == "approve" and self.payout == 0:
-            raise ValueError("An approval needs a payout above 0")
-        if self.decision != "approve" and self.payout != 0:
-            raise ValueError("A decline or a referral has a payout of 0")
-        return self
-
-
-class PaymentIn(BaseModel):
-    """A payment of an approved claim."""
-
-    amount: Money = Field(gt=0, description="US dollars: the approved payout.")
-
-
-class SignOffIn(BaseModel):
-    """A handler's sign-off of an approval over the payout approval limit."""
-
-    handler_id: str = Field(description="The handler signing off, such as HND-01.")
-
-
-class ConfirmPaymentIn(BaseModel):
-    """A handler's confirmation of the payment of a signed-off claim."""
-
-    handler_id: str = Field(description="The handler confirming, such as HND-02.")
-    amount: Money = Field(gt=0, description="US dollars: the approved payout.")
+ROUTERS = (claims.router, records.router, documents.router, runs.router)
 
 
 @asynccontextmanager
@@ -158,24 +56,6 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(title="UnderCover", lifespan=lifespan)
 
 
-def get_db() -> Iterator[sqlite3.Connection]:
-    """Open a database connection for one request.
-
-    Yields
-    ------
-    sqlite3.Connection
-        A connection, closed when the request ends.
-    """
-    db = connect()
-    try:
-        yield db
-    finally:
-        db.close()
-
-
-Db = Annotated[sqlite3.Connection, Depends(get_db)]
-
-
 def route_of(request: Request) -> tuple[str, dict[str, Any]]:
     """Find the operation a request is for, before it is routed.
 
@@ -190,7 +70,10 @@ def route_of(request: Request) -> tuple[str, dict[str, Any]]:
         The operation ID, or the path if no operation matches, and the path
         parameters, such as the claim ID.
     """
-    for route in request.app.routes:
+    # FastAPI keeps an included router's routes out of app.routes, so search
+    # each router's own routes too.
+    routes = [*request.app.routes, *(r for router in ROUTERS for r in router.routes)]
+    for route in routes:
         if isinstance(route, APIRoute):
             match, child_scope = route.matches(request.scope)
             if match == Match.FULL:
@@ -224,8 +107,7 @@ async def log_requests(
     logs.request_id.set(request_id)
     operation, params = route_of(request)
     logger.info(
-        "request.start request_id=%s operation=%s method=%s params=%s",
-        request_id,
+        "request.start operation=%s method=%s params=%s",
         operation,
         request.method,
         params,
@@ -235,16 +117,14 @@ async def log_requests(
         response = await call_next(request)
     except Exception:
         logger.exception(
-            "request.error request_id=%s operation=%s status=500 body=%s",
-            request_id,
+            "request.error operation=%s status=500 body=%s",
             operation,
             json.dumps(INTERNAL_ERROR),
         )
         response = JSONResponse(INTERNAL_ERROR, status_code=500)
     response.headers["X-Request-ID"] = request_id
     logger.info(
-        "request.end request_id=%s operation=%s status=%s duration_ms=%.1f",
-        request_id,
+        "request.end operation=%s status=%s duration_ms=%.1f",
         operation,
         response.status_code,
         (time.perf_counter() - start) * 1000,
@@ -296,15 +176,15 @@ async def log_validation_error(
     return response
 
 
-@app.exception_handler(claims.ClaimError)
-async def log_claim_error(request: Request, exc: claims.ClaimError) -> Response:
-    """Answer a request the claim rules refuse, and log it at ERROR level.
+@app.exception_handler(RuleError)
+async def log_rule_error(request: Request, exc: RuleError) -> Response:
+    """Answer a request the rules refuse, and log it at ERROR level.
 
     Parameters
     ----------
     request : Request
         The refused request.
-    exc : claims.ClaimError
+    exc : RuleError
         The refusal, with its status code and reason.
 
     Returns
@@ -318,27 +198,13 @@ async def log_claim_error(request: Request, exc: claims.ClaimError) -> Response:
 
 
 def _log_error(response: Response, exc: Exception) -> None:
-    """Log an error response's body with the request ID and the stack trace."""
+    """Log an error response's body with the stack trace."""
     logger.error(
-        "request.error request_id=%s status=%s body=%s",
-        logs.request_id.get(),
+        "request.error status=%s body=%s",
         response.status_code,
         bytes(response.body).decode(),
         exc_info=exc,
     )
-
-
-def _claim(db: sqlite3.Connection, claim_id: str) -> dict[str, Any]:
-    """Get a claim in full, or raise a 404."""
-    claim = claims.get_claim(db, claim_id)
-    if claim is None:
-        raise HTTPException(status_code=404, detail=f"Claim {claim_id} not found")
-    return claim
-
-
-def _not_found(kind: str, key: str) -> HTTPException:
-    """Build the 404 error for a missing record."""
-    return HTTPException(status_code=404, detail=f"{kind} {key} not found")
 
 
 @app.get("/api/health", operation_id="health")
@@ -347,189 +213,5 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@app.get("/api/claims", operation_id="list_claims")
-def list_claims(db: Db) -> list[dict[str, Any]]:
-    """List the claims queue, oldest first."""
-    return claims.list_claims(db)
-
-
-@app.get("/api/claims/{claim_id}", operation_id="get_claim")
-def get_claim(claim_id: str, db: Db) -> dict[str, Any]:
-    """Get a claim in full, with its decision, sign-off and payment."""
-    return _claim(db, claim_id)
-
-
-@app.post("/api/claims/{claim_id}/start", operation_id="start_claim")
-def start_claim(claim_id: str, db: Db) -> dict[str, Any]:
-    """Start work on a waiting claim."""
-    claims.start_claim(db, claim_id)
-    return _claim(db, claim_id)
-
-
-@app.post("/api/claims/{claim_id}/release", operation_id="release_claim")
-def release_claim(claim_id: str, body: ReleaseIn, db: Db) -> dict[str, Any]:
-    """Record a failed run; the claim is queued again, or left for a handler."""
-    claims.release_claim(db, claim_id, body.thread_id, body.reason)
-    return _claim(db, claim_id)
-
-
-@app.post("/api/claims/{claim_id}/steps", operation_id="record_step")
-def record_step(claim_id: str, step: StepIn, db: Db) -> dict[str, Any]:
-    """Record one step the agent took on a claim."""
-    return claims.record_step(db, claim_id, step.thread_id, step.kind, step.detail)
-
-
-@app.get("/api/claims/{claim_id}/steps", operation_id="list_steps")
-def list_steps(claim_id: str, db: Db) -> list[dict[str, Any]]:
-    """List the steps the agent took on a claim, oldest first."""
-    return claims.list_steps(db, claim_id)
-
-
-@app.post("/api/claims/{claim_id}/decision", operation_id="record_decision")
-def record_decision(claim_id: str, body: DecisionIn, db: Db) -> dict[str, Any]:
-    """Record a decision on a claim in progress; large approvals wait for sign-off."""
-    decision = claims.Decision(
-        body.decision, cents(body.payout), body.reason, body.policy_section
-    )
-    claims.record_decision(db, claim_id, decision)
-    return _claim(db, claim_id)
-
-
-@app.post("/api/claims/{claim_id}/payments", operation_id="pay_claim")
-def pay_claim(claim_id: str, body: PaymentIn, db: Db) -> dict[str, Any]:
-    """Pay an approved claim within the payout approval limit."""
-    claims.pay_claim(db, claim_id, cents(body.amount))
-    return _claim(db, claim_id)
-
-
-@app.post("/api/claims/{claim_id}/sign-off", operation_id="sign_off")
-def sign_off(claim_id: str, body: SignOffIn, db: Db) -> dict[str, Any]:
-    """Sign off an approval over the payout approval limit, without paying it."""
-    claims.sign_off(db, claim_id, body.handler_id)
-    return _claim(db, claim_id)
-
-
-@app.post("/api/claims/{claim_id}/confirm-payment", operation_id="confirm_payment")
-def confirm_payment(claim_id: str, body: ConfirmPaymentIn, db: Db) -> dict[str, Any]:
-    """Pay a signed-off claim, as the handler who confirms the payment."""
-    claims.confirm_payment(db, claim_id, body.handler_id, cents(body.amount))
-    return _claim(db, claim_id)
-
-
-@app.get("/api/policies/{policy_id}", operation_id="get_policy")
-def get_policy(policy_id: str, db: Db) -> dict[str, Any]:
-    """Get a policy with its plan's limits and its add-ons."""
-    row = db.execute(
-        "SELECT data FROM policies WHERE policy_id = ?", (policy_id,)
-    ).fetchone()
-    if row is None:
-        raise _not_found("Policy", policy_id)
-    policy = json.loads(row["data"])
-    plan = db.execute(
-        "SELECT data FROM plans WHERE plan = ?", (policy["plan"],)
-    ).fetchone()
-    add_ons = [json.loads(r["data"]) for r in db.execute("SELECT data FROM add_ons")]
-    return {
-        **policy,
-        "plan_limits": json.loads(plan["data"]),
-        "add_on_details": [a for a in add_ons if a["add_on"] in policy["add_ons"]],
-        "deductible_applies_to": setting(db, "deductible_applies_to"),
-    }
-
-
-@app.get("/api/customers/{customer_id}/history", operation_id="get_claim_history")
-def get_claim_history(customer_id: str, db: Db) -> dict[str, Any]:
-    """Get a customer's previous claims, without their personal details."""
-    row = db.execute(
-        "SELECT data FROM customers WHERE customer_id = ?", (customer_id,)
-    ).fetchone()
-    if row is None:
-        raise _not_found("Customer", customer_id)
-    previous_claims = json.loads(row["data"])["previous_claims"]
-    return {"customer_id": customer_id, "previous_claims": previous_claims}
-
-
-@app.get("/api/instructions", operation_id="get_instructions")
-def get_instructions() -> dict[str, str]:
-    """Get the agent's instructions for running the queue and working a claim."""
-    return {
-        "queue": (INSTRUCTIONS / "queue.md").read_text(),
-        "claim": (INSTRUCTIONS / "claim.md").read_text(),
-    }
-
-
-@app.get("/api/handlers", operation_id="list_handlers")
-def list_handlers(db: Db) -> list[dict[str, Any]]:
-    """List the claims handlers."""
-    return [
-        {**dict(row), "can_approve_over_limit": bool(row["can_approve_over_limit"])}
-        for row in db.execute(HANDLERS_SQL)
-    ]
-
-
-@app.get("/api/documents/search", operation_id="search_documents")
-def search_documents(
-    query: Annotated[str, Query(min_length=2, description="A word or phrase.")],
-) -> list[dict[str, Any]]:
-    """Find the sections of the wording and the manual that mention a phrase."""
-    return documents.search(query)
-
-
-@app.get("/api/documents/{document}/sections", operation_id="list_sections")
-def list_sections(document: str) -> list[dict[str, Any]]:
-    """List the sections of the policy wording or the claims manual."""
-    return [
-        {"section": found.section, "heading": found.heading}
-        for found in _sections(document)
-    ]
-
-
-@app.get("/api/documents/{document}/sections/{section}", operation_id="read_section")
-def read_section(document: str, section: int) -> dict[str, Any]:
-    """Read one section of the policy wording or the claims manual."""
-    for found in _sections(document):
-        if found.section == section:
-            return asdict(found)
-    raise _not_found("Section", f"{section} of {document}")
-
-
-@app.post("/api/runs", operation_id="start_run")
-def start_run(body: RunIn, db: Db) -> dict[str, Any]:
-    """Start a run of the queue agent, capped at a number of claims."""
-    runs.start_run(db, body.run_id, body.cap)
-    return _run(db, body.run_id)
-
-
-@app.put("/api/runs/{run_id}/todos", operation_id="write_todos")
-def write_todos(run_id: str, body: TodosIn, db: Db) -> dict[str, Any]:
-    """Replace a running run's to-do list."""
-    runs.write_todos(db, run_id, [(todo.content, todo.status) for todo in body.todos])
-    return _run(db, run_id)
-
-
-@app.post("/api/runs/{run_id}/end", operation_id="end_run")
-def end_run(run_id: str, body: EndRunIn, db: Db) -> dict[str, Any]:
-    """End a run with its summary for the handlers."""
-    runs.end_run(db, run_id, body.summary)
-    return _run(db, run_id)
-
-
-@app.get("/api/runs/current", operation_id="get_current_run")
-def get_current_run(db: Db) -> dict[str, Any] | None:
-    """Get the latest run started, with its to-do list, or null before any run."""
-    return runs.current_run(db)
-
-
-def _sections(document: str) -> list[documents.Section]:
-    """Split a document into its sections, or raise a 404."""
-    if document not in documents.DOCUMENTS:
-        raise _not_found("Document", document)
-    return documents.sections(document)
-
-
-def _run(db: sqlite3.Connection, run_id: str) -> dict[str, Any]:
-    """Get a run with its to-do list, or raise a 404."""
-    run = runs.get_run(db, run_id)
-    if run is None:
-        raise _not_found("Run", run_id)
-    return run
+for router in ROUTERS:
+    app.include_router(router)

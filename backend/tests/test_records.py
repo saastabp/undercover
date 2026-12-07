@@ -4,7 +4,8 @@ from contextlib import closing
 
 import pytest
 
-from backend import db, main, reset
+from backend import db, reset, routes
+from backend.documents import INSTRUCTIONS
 
 SEED_FILES = [
     "claims.json",
@@ -164,8 +165,8 @@ def test_the_policy_wording_is_no_longer_served_whole(client):
 
 def test_both_sets_of_instructions_are_served_from_their_files(client):
     assert client.get("/api/instructions").json() == {
-        "queue": (main.INSTRUCTIONS / "queue.md").read_text(),
-        "claim": (main.INSTRUCTIONS / "claim.md").read_text(),
+        "queue": (INSTRUCTIONS / "queue.md").read_text(),
+        "claim": (INSTRUCTIONS / "claim.md").read_text(),
     }
 
 
@@ -207,16 +208,15 @@ def test_every_operation_has_an_id_a_one_line_docstring_and_no_optional_inputs(
 def test_requests_are_logged_on_entry_and_exit(client, caplog):
     caplog.set_level(logging.INFO, logger="undercover.backend")
     response = client.get("/api/claims/CLM-1001", headers={"X-Request-ID": "req-1"})
-    messages = [record.getMessage() for record in caplog.records]
+    logged = [r for r in caplog.records if r.name == "undercover.backend"]
+    messages = [record.getMessage() for record in logged]
     assert response.headers["X-Request-ID"] == "req-1"
+    assert {record.request_id for record in logged} == {"req-1"}
     assert (
-        "request.start request_id=req-1 operation=get_claim method=GET "
-        "params={'claim_id': 'CLM-1001'}"
+        "request.start operation=get_claim method=GET params={'claim_id': 'CLM-1001'}"
     ) in messages
     assert any(
-        message.startswith(
-            "request.end request_id=req-1 operation=get_claim status=200 duration_ms="
-        )
+        message.startswith("request.end operation=get_claim status=200 duration_ms=")
         for message in messages
     )
 
@@ -229,9 +229,9 @@ def test_error_responses_are_logged_at_error_level(client, caplog):
     client.get("/api/claims/CLM-9999", headers={"X-Request-ID": "req-2"})
     errors = [record for record in caplog.records if record.levelno == logging.ERROR]
     assert [error.getMessage() for error in errors] == [
-        "request.error request_id=req-2 status=404 "
-        'body={"detail":"Claim CLM-9999 not found"}'
+        'request.error status=404 body={"detail":"Claim CLM-9999 not found"}'
     ]
+    assert errors[0].request_id == "req-2"
     assert errors[0].exc_info is not None
 
 
@@ -241,11 +241,12 @@ def test_an_unhandled_error_is_logged_and_answered_with_a_500(
     def broken():
         raise sqlite3.OperationalError("disk I/O error")
 
-    monkeypatch.setattr(main, "connect", broken)
+    monkeypatch.setattr(routes, "connect", broken)
     response = client.get("/api/claims", headers={"X-Request-ID": "req-3"})
     errors = [record for record in caplog.records if record.levelno == logging.ERROR]
     assert response.status_code == 500
     assert response.json() == {"detail": "Internal server error"}
     assert len(errors) == 1
-    assert "request_id=req-3 operation=list_claims status=500" in errors[0].getMessage()
+    assert "operation=list_claims status=500" in errors[0].getMessage()
+    assert errors[0].request_id == "req-3"
     assert errors[0].exc_info is not None

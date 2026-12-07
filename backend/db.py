@@ -4,6 +4,7 @@ import json
 import os
 import sqlite3
 from contextlib import closing
+from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -180,6 +181,17 @@ def dollars(amount_cents: int) -> float:
         The amount in US dollars.
     """
     return amount_cents / 100
+
+
+def now() -> str:
+    """Return the time now in UTC, to the second, as every record stores it.
+
+    Returns
+    -------
+    str
+        The time in ISO 8601 format, such as ``2026-12-05T05:37:34+00:00``.
+    """
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def setting(db: sqlite3.Connection, key: str) -> Any:

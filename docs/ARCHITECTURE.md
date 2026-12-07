@@ -21,10 +21,11 @@ flowchart TB
   end
 
   subgraph backend["Backend process: uvicorn"]
-    routes["API routes<br/>backend/main.py"]
+    routes["API routes, one module per area<br/>backend/routes/<br/>app and request logging: backend/main.py"]
     claims["Claim reads and rules<br/>backend/claims.py"]
     runs["Runs and to-do lists<br/>backend/runs.py"]
-    documents["Wording and manual sections<br/>backend/documents.py"]
+    records["Policies, claim history, handlers<br/>backend/records.py"]
+    documents["Wording and manual sections, instructions<br/>backend/documents.py"]
     sqlite[("SQLite, in-process<br/>backend/db.py")]
   end
 
@@ -47,10 +48,11 @@ flowchart TB
   proxy -->|HTTP| routes
   routes -->|function call| claims
   routes -->|function call| runs
+  routes -->|function call| records
   routes -->|function call| documents
-  routes -->|SQL| sqlite
   claims -->|SQL| sqlite
   runs -->|SQL| sqlite
+  records -->|SQL| sqlite
 
   cli -->|"HTTP: list_claims, to set the cap"| routes
   cli -->|"function call: a capped run"| queuerunner
@@ -80,13 +82,15 @@ flowchart TB
 
 | Component | Code | Built in |
 |---|---|---|
-| API routes: the read operations, request logging | `backend/main.py` | Phase 1 |
-| API routes: the write operations | `backend/main.py` | Phase 2 |
+| API app: request logging, error responses, the health check | `backend/main.py` | Phase 1; Cleanup Phase 2 puts the request ID on every log line |
+| API routes: the read operations | `backend/routes/` | Phase 1; Cleanup Phase 2 moves them from `backend/main.py`, one module per area |
+| API routes: the write operations | `backend/routes/` | Phase 2; Cleanup Phase 2 moves them from `backend/main.py` |
+| Policies, claim history and handlers | `backend/records.py` | Cleanup Phase 2, from the routes |
 | Claim reads | `backend/claims.py` | Phase 1 |
 | Claim rules: states, decisions, payments, sign-off, payment confirmation | `backend/claims.py` | Phase 2 |
 | Claim rules: failed runs, left for a handler | `backend/claims.py` | Harness Phase 1 |
 | Runs and to-do lists | `backend/runs.py` | Harness Phase 1 |
-| Wording and manual sections: list, read, search | `backend/documents.py` | Harness Phase 1 |
+| Wording and manual sections: list, read, search | `backend/documents.py` | Harness Phase 1; Cleanup Phase 2 adds the instruction files |
 | SQLite: tables, seed, connections | `backend/db.py` | Phase 1 |
 | Reset | `backend/reset.py` | Phase 1 |
 | Vite `/api` proxy | `dashboard/vite.config.ts` | the skeleton |

@@ -2,11 +2,11 @@
 
 import logging
 import sqlite3
-from datetime import UTC, datetime
 from typing import Any
 
-from backend import logs
-from backend.claims import ClaimError
+from backend.db import now
+from backend.errors import RuleError
+from backend.schemas import TodoStatus
 
 logger = logging.getLogger("undercover.runs")
 
@@ -43,7 +43,7 @@ def start_run(db: sqlite3.Connection, run_id: str, cap: int) -> None:
 
     Raises
     ------
-    ClaimError
+    RuleError
         409 if a run with this ID already exists.
     """
     # One statement, so two requests can't both start the same run.
@@ -51,17 +51,15 @@ def start_run(db: sqlite3.Connection, run_id: str, cap: int) -> None:
         started = db.execute(
             "INSERT INTO runs (run_id, cap, started_at) VALUES (?, ?, ?) "
             "ON CONFLICT (run_id) DO NOTHING",
-            (run_id, cap, _now()),
+            (run_id, cap, now()),
         ).rowcount
     if not started:
-        raise ClaimError(409, f"Run {run_id} already exists")
-    logger.info(
-        "run.started request_id=%s run_id=%s cap=%s", logs.request_id.get(), run_id, cap
-    )
+        raise RuleError(409, f"Run {run_id} already exists")
+    logger.info("run.started run_id=%s cap=%s", run_id, cap)
 
 
 def write_todos(
-    db: sqlite3.Connection, run_id: str, todos: list[tuple[str, str]]
+    db: sqlite3.Connection, run_id: str, todos: list[tuple[str, TodoStatus]]
 ) -> None:
     """Replace a running run's to-do list.
 
@@ -71,12 +69,12 @@ def write_todos(
         An open connection.
     run_id : str
         The run's ID.
-    todos : list[tuple[str, str]]
+    todos : list[tuple[str, TodoStatus]]
         Each item's content and status, in order.
 
     Raises
     ------
-    ClaimError
+    RuleError
         404 if there is no such run, or 409 if it has ended.
     """
     with db:
@@ -89,12 +87,7 @@ def write_todos(
                 for position, (content, status) in enumerate(todos, start=1)
             ],
         )
-    logger.info(
-        "todos.written request_id=%s run_id=%s items=%s",
-        logs.request_id.get(),
-        run_id,
-        len(todos),
-    )
+    logger.info("todos.written run_id=%s items=%s", run_id, len(todos))
 
 
 def end_run(db: sqlite3.Connection, run_id: str, summary: str) -> None:
@@ -111,16 +104,16 @@ def end_run(db: sqlite3.Connection, run_id: str, summary: str) -> None:
 
     Raises
     ------
-    ClaimError
+    RuleError
         404 if there is no such run, or 409 if it has already ended.
     """
     with db:
         _running(db, run_id)
         db.execute(
             "UPDATE runs SET ended_at = ?, summary = ? WHERE run_id = ?",
-            (_now(), summary, run_id),
+            (now(), summary, run_id),
         )
-    logger.info("run.ended request_id=%s run_id=%s", logs.request_id.get(), run_id)
+    logger.info("run.ended run_id=%s", run_id)
 
 
 def get_run(db: sqlite3.Connection, run_id: str) -> dict[str, Any] | None:
@@ -168,11 +161,6 @@ def _running(db: sqlite3.Connection, run_id: str) -> None:
     """Check that a run exists and hasn't ended, or raise a 404 or a 409."""
     row = db.execute(RUN_SQL, (run_id,)).fetchone()
     if row is None:
-        raise ClaimError(404, f"Run {run_id} not found")
+        raise RuleError(404, f"Run {run_id} not found")
     if row["ended_at"] is not None:
-        raise ClaimError(409, f"Run {run_id} has ended")
-
-
-def _now() -> str:
-    """Return the time now in UTC, to the second."""
-    return datetime.now(UTC).isoformat(timespec="seconds")
+        raise RuleError(409, f"Run {run_id} has ended")

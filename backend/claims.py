@@ -4,21 +4,21 @@ import json
 import logging
 import sqlite3
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from typing import Any, NoReturn
 
-from backend import logs
-from backend.db import cents, dollars, setting
+from backend.db import cents, dollars, now, setting
+from backend.errors import RuleError
+from backend.schemas import ClaimStatus, DecisionKind, PaymentState, StepKind
 
 logger = logging.getLogger("undercover.claims")
 
 AGENT = "agent"
 AGENT_NAME = "UnderCover Agent"
-WAITING = "waiting"
-IN_PROGRESS = "in_progress"
-WAITING_FOR_SIGNOFF = "waiting_for_signoff"
-DECIDED = "decided"
-LEFT_FOR_HANDLER = "left_for_handler"
+WAITING: ClaimStatus = "waiting"
+IN_PROGRESS: ClaimStatus = "in_progress"
+WAITING_FOR_SIGNOFF: ClaimStatus = "waiting_for_signoff"
+DECIDED: ClaimStatus = "decided"
+LEFT_FOR_HANDLER: ClaimStatus = "left_for_handler"
 # A claim whose runs fail this many times is left for a handler.
 MAX_FAILED_RUNS = 2
 
@@ -70,30 +70,13 @@ ORDER BY failure_id
 """
 
 
-class ClaimError(Exception):
-    """A request that the rules refuse, for a claim or for a run.
-
-    Parameters
-    ----------
-    status_code : int
-        The HTTP status that fits the refusal: 403, 404 or 409.
-    detail : str
-        Why the request was refused, in plain words.
-    """
-
-    def __init__(self, status_code: int, detail: str) -> None:
-        super().__init__(detail)
-        self.status_code = status_code
-        self.detail = detail
-
-
 @dataclass(frozen=True)
 class Decision:
     """A decision on a claim, as the agent records it.
 
     Parameters
     ----------
-    decision : str
+    decision : DecisionKind
         ``approve``, ``decline`` or ``refer``.
     payout_cents : int
         The payout in cents: above 0 for an approval, 0 otherwise.
@@ -103,13 +86,13 @@ class Decision:
         The relevant section of the policy wording.
     """
 
-    decision: str
+    decision: DecisionKind
     payout_cents: int
     reason: str
     policy_section: str
 
 
-def payment_state(paid: bool, signed_off: bool) -> str | None:
+def payment_state(paid: bool, signed_off: bool) -> PaymentState | None:
     """Say where a claim's payment stands.
 
     Parameters
@@ -121,7 +104,7 @@ def payment_state(paid: bool, signed_off: bool) -> str | None:
 
     Returns
     -------
-    str or None
+    PaymentState or None
         ``"paid"``, ``"to_confirm"`` when signed off but not yet paid, or None.
     """
     if paid:
@@ -208,7 +191,10 @@ def get_claim(db: sqlite3.Connection, claim_id: str) -> dict[str, Any] | None:
 
 
 def move(
-    db: sqlite3.Connection, claim_id: str, from_status: str, to_status: str
+    db: sqlite3.Connection,
+    claim_id: str,
+    from_status: ClaimStatus,
+    to_status: ClaimStatus,
 ) -> None:
     """Change a claim's status, if it is in the status the move starts from.
 
@@ -221,14 +207,14 @@ def move(
         An open connection, inside a transaction.
     claim_id : str
         The claim's ID.
-    from_status : str
+    from_status : ClaimStatus
         The status the claim must be in.
-    to_status : str
+    to_status : ClaimStatus
         The status it moves to.
 
     Raises
     ------
-    ClaimError
+    RuleError
         404 if there is no such claim, or 409 if it isn't in ``from_status``.
     """
     moved = db.execute(
@@ -237,10 +223,9 @@ def move(
     ).rowcount
     if not moved:
         current = _status(db, claim_id)
-        raise ClaimError(409, f"Claim {claim_id} is {current}, not {from_status}")
+        raise RuleError(409, f"Claim {claim_id} is {current}, not {from_status}")
     logger.info(
-        "claim.status request_id=%s claim_id=%s from=%s to=%s",
-        logs.request_id.get(),
+        "claim.status claim_id=%s from=%s to=%s",
         claim_id,
         from_status,
         to_status,
@@ -259,7 +244,7 @@ def start_claim(db: sqlite3.Connection, claim_id: str) -> None:
 
     Raises
     ------
-    ClaimError
+    RuleError
         404 if there is no such claim, or 409 if it isn't waiting.
     """
     with db:
@@ -288,7 +273,7 @@ def release_claim(
 
     Raises
     ------
-    ClaimError
+    RuleError
         404 if there is no such claim, or 409 if it isn't in progress.
     """
     failed_before = db.execute(
@@ -301,11 +286,10 @@ def release_claim(
         db.execute(
             "INSERT INTO failed_runs (claim_id, thread_id, reason, failed_at) "
             "VALUES (?, ?, ?, ?)",
-            (claim_id, thread_id, reason, _now()),
+            (claim_id, thread_id, reason, now()),
         )
     logger.info(
-        "claim.run_failed request_id=%s claim_id=%s thread_id=%s failed_runs=%s",
-        logs.request_id.get(),
+        "claim.run_failed claim_id=%s thread_id=%s failed_runs=%s",
         claim_id,
         thread_id,
         failures,
@@ -313,7 +297,7 @@ def release_claim(
 
 
 def record_step(
-    db: sqlite3.Connection, claim_id: str, thread_id: str, kind: str, detail: str
+    db: sqlite3.Connection, claim_id: str, thread_id: str, kind: StepKind, detail: str
 ) -> dict[str, Any]:
     """Record one step the agent took on a claim.
 
@@ -325,7 +309,7 @@ def record_step(
         The claim's ID.
     thread_id : str
         The run the step belongs to.
-    kind : str
+    kind : StepKind
         What sort of step it is, such as ``tool_call``.
     detail : str
         What happened.
@@ -337,10 +321,10 @@ def record_step(
 
     Raises
     ------
-    ClaimError
+    RuleError
         404 if there is no such claim.
     """
-    created_at = _now()
+    created_at = now()
     with db:
         _status(db, claim_id)
         step_id = db.execute(
@@ -349,8 +333,7 @@ def record_step(
             (claim_id, thread_id, kind, detail, created_at),
         ).lastrowid
     logger.info(
-        "step.recorded request_id=%s claim_id=%s step_id=%s kind=%s",
-        logs.request_id.get(),
+        "step.recorded claim_id=%s step_id=%s kind=%s",
         claim_id,
         step_id,
         kind,
@@ -382,7 +365,7 @@ def list_steps(db: sqlite3.Connection, claim_id: str) -> list[dict[str, Any]]:
 
     Raises
     ------
-    ClaimError
+    RuleError
         404 if there is no such claim.
     """
     _status(db, claim_id)
@@ -406,7 +389,7 @@ def record_decision(db: sqlite3.Connection, claim_id: str, decision: Decision) -
 
     Raises
     ------
-    ClaimError
+    RuleError
         404 if there is no such claim, or 409 if it isn't in progress.
     """
     over_limit = (
@@ -422,12 +405,11 @@ def record_decision(db: sqlite3.Connection, claim_id: str, decision: Decision) -
                 decision.payout_cents,
                 decision.reason,
                 decision.policy_section,
-                _now(),
+                now(),
             ),
         )
     logger.info(
-        "decision.recorded request_id=%s claim_id=%s decision=%s payout_cents=%s",
-        logs.request_id.get(),
+        "decision.recorded claim_id=%s decision=%s payout_cents=%s",
         claim_id,
         decision.decision,
         decision.payout_cents,
@@ -451,7 +433,7 @@ def pay_claim(db: sqlite3.Connection, claim_id: str, amount_cents: int) -> None:
 
     Raises
     ------
-    ClaimError
+    RuleError
         404 if there is no such claim, or 409 if the payment isn't allowed.
     """
     with db:
@@ -480,7 +462,7 @@ def sign_off(db: sqlite3.Connection, claim_id: str, handler_id: str) -> None:
 
     Raises
     ------
-    ClaimError
+    RuleError
         404 if there is no such claim or handler, 403 if the handler can't approve
         payouts over the limit, or 409 if the claim isn't waiting for sign-off.
     """
@@ -488,11 +470,10 @@ def sign_off(db: sqlite3.Connection, claim_id: str, handler_id: str) -> None:
         _authorize(db, handler_id, claim_id, "sign_off")
         move(db, claim_id, WAITING_FOR_SIGNOFF, DECIDED)
         db.execute(
-            "INSERT INTO sign_offs VALUES (?, ?, ?)", (claim_id, handler_id, _now())
+            "INSERT INTO sign_offs VALUES (?, ?, ?)", (claim_id, handler_id, now())
         )
     logger.info(
-        "claim.signed_off request_id=%s claim_id=%s handler_id=%s",
-        logs.request_id.get(),
+        "claim.signed_off claim_id=%s handler_id=%s",
         claim_id,
         handler_id,
     )
@@ -516,7 +497,7 @@ def confirm_payment(
 
     Raises
     ------
-    ClaimError
+    RuleError
         404 if there is no such claim or handler, 403 if the handler can't approve
         payouts over the limit, or 409 if the payment isn't allowed.
     """
@@ -537,7 +518,7 @@ def _status(db: sqlite3.Connection, claim_id: str) -> str:
         "SELECT status FROM claims WHERE claim_id = ?", (claim_id,)
     ).fetchone()
     if row is None:
-        raise ClaimError(404, f"Claim {claim_id} not found")
+        raise RuleError(404, f"Claim {claim_id} not found")
     return row["status"]
 
 
@@ -550,12 +531,10 @@ def _authorize(
         (handler_id,),
     ).fetchone()
     if row is None:
-        raise ClaimError(404, f"Handler {handler_id} not found")
+        raise RuleError(404, f"Handler {handler_id} not found")
     allowed = bool(row["can_approve_over_limit"])
     logger.info(
-        "authorization request_id=%s action=%s claim_id=%s handler_id=%s "
-        "allowed=%s reason=%s",
-        logs.request_id.get(),
+        "authorization action=%s claim_id=%s handler_id=%s allowed=%s reason=%s",
         action,
         claim_id,
         handler_id,
@@ -563,7 +542,7 @@ def _authorize(
         "can_approve_over_limit" if allowed else "cannot_approve_over_limit",
     )
     if not allowed:
-        raise ClaimError(
+        raise RuleError(
             403, f"Handler {handler_id} can't approve payouts over the limit"
         )
 
@@ -596,11 +575,10 @@ def _pay(
     """Record a payment and who authorized it."""
     db.execute(
         "INSERT INTO payments VALUES (?, ?, ?, ?)",
-        (claim_id, amount_cents, authorized_by, _now()),
+        (claim_id, amount_cents, authorized_by, now()),
     )
     logger.info(
-        "payment.recorded request_id=%s claim_id=%s amount_cents=%s authorized_by=%s",
-        logs.request_id.get(),
+        "payment.recorded claim_id=%s amount_cents=%s authorized_by=%s",
         claim_id,
         amount_cents,
         authorized_by,
@@ -609,13 +587,8 @@ def _pay(
 
 def _refuse(claim_id: str, detail: str) -> NoReturn:
     """Log a refused payment, then raise a 409."""
-    logger.warning(
-        "payment.refused request_id=%s claim_id=%s reason=%s",
-        logs.request_id.get(),
-        claim_id,
-        detail,
-    )
-    raise ClaimError(409, detail)
+    logger.warning("payment.refused claim_id=%s reason=%s", claim_id, detail)
+    raise RuleError(409, detail)
 
 
 def _limit_cents(db: sqlite3.Connection) -> int:
@@ -626,11 +599,6 @@ def _limit_cents(db: sqlite3.Connection) -> int:
 def _usd(amount_cents: int) -> str:
     """Format cents as US dollars, such as $1,250.00."""
     return f"${dollars(amount_cents):,.2f}"
-
-
-def _now() -> str:
-    """Return the time now in UTC, to the second."""
-    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def _money(amount_cents: int | None) -> float | None:

@@ -82,9 +82,10 @@ def test_runs_log_each_key_operation(client, caplog):
     client.post("/api/runs", headers=headers, json={"run_id": "run-1", "cap": 5})
     client.put("/api/runs/run-1/todos", headers=headers, json={"todos": TODOS})
     client.post("/api/runs/run-1/end", headers=headers, json={"summary": "Done."})
-    messages = [r.getMessage() for r in caplog.records if r.name == "undercover.runs"]
-    assert messages == [
-        "run.started request_id=req-9 run_id=run-1 cap=5",
-        "todos.written request_id=req-9 run_id=run-1 items=4",
-        "run.ended request_id=req-9 run_id=run-1",
+    logged = [r for r in caplog.records if r.name == "undercover.runs"]
+    assert {r.request_id for r in logged} == {"req-9"}
+    assert [r.getMessage() for r in logged] == [
+        "run.started run_id=run-1 cap=5",
+        "todos.written run_id=run-1 items=4",
+        "run.ended run_id=run-1",
     ]

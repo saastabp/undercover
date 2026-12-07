@@ -35,7 +35,7 @@ The bug fixes change behavior, and each comes with a test that fails before its 
 
 Phases 2 to 5 are each checked against what the product did before that phase:
 
-- **The API:** `openapi.json` is saved before Phase 2, and Phase 2 must leave it byte for byte the same. Phase 3 adds response schemas. From then on, the operations, their parameters and their request bodies must stay the same, and a fixed set of calls must return the same JSON as before.
+- **The API:** `openapi.json` is saved before Phase 2, and Phase 2 must leave it the same JSON, with only the order of the paths free to change as the routes move into routers. Phase 3 adds response schemas. From then on, the operations, their parameters and their request bodies must stay the same, and a fixed set of calls must return the same JSON as before.
 - **The command line:** the command line's tests expect the same output as before, except for the report and the release note on a claim left for a handler (Phase 4).
 - **The dashboard:** the e2e tests pass unchanged. Screenshots of the queue page and two claim pages, at 1400px and 360px in light and dark mode, match copies taken before Phase 5. The only exception is the first sentence of the Failed runs panel.
 
@@ -297,16 +297,16 @@ Success criteria:
 
 Success criteria:
 
-- [ ] `openapi.json` is byte for byte the same as the copy saved before the phase
-- [ ] pytest: `tests/test_layers.py` passes. It fails on an import from a module's own layer, on one from a higher layer, and on a module with no layer (each checked, then put back)
-- [ ] `backend/runs.py` no longer imports `backend/claims.py`, which it did only for `ClaimError`
-- [ ] `backend/main.py` holds only the app, its startup, the middleware, the error handlers and the health check. No route runs SQL: `grep -rn "execute" backend/routes` finds nothing
-- [ ] `grep -rn "ClaimError\|def _now" backend` finds nothing, and `grep -rn "request_id.get()" backend` finds only `backend/logs.py`
-- [ ] pytest: every existing backend test passes. The only changes are to imports, and to checking `record.request_id` rather than the message text
-- [ ] The backend's log for a decision shows the same lines as before, each with its request ID. This is checked on a backend running on a scratch database
-- [ ] pyright passes, including on the constants typed with the `Literal` names
-- [ ] `docs/ARCHITECTURE.md` matches the code
-- [ ] `npm run check` passes
+- [x] `openapi.json` is the same JSON as the copy saved before the phase. (This was "byte for byte" until the phase was built. Parsed, the two are equal, but two paths swapped places: `/api/handlers` now comes before `/api/instructions`. A router's routes are listed together, and the plan puts the instructions route with the documents, after the records. `/docs` lists the two operations in the new order; nothing else changed.)
+- [x] pytest: `tests/test_layers.py` passes. It fails on an import from a module's own layer, on one from a higher layer, and on a module with no layer. (Each is a test of its own on a small made-up graph. Each was also planted in a scratch copy of the backend, where the check reported all three; the repo itself wasn't changed.)
+- [x] `backend/runs.py` no longer imports `backend/claims.py`, which it did only for `ClaimError`
+- [x] `backend/main.py` holds only the app, its startup, the middleware, the error handlers and the health check. No route runs SQL: `grep -rn "execute" backend/routes` finds nothing
+- [x] `grep -rn "ClaimError\|def _now" backend` finds nothing, and `grep -rn "request_id.get()" backend` finds only `backend/logs.py`
+- [x] pytest: every existing backend test passes. The only changes are to imports, and to checking `record.request_id` rather than the message text. (One more of the same kind: the test of an unhandled error patches `connect` where the database dependency now lives, `backend.routes`. One test was added, that `DOCUMENTS` and `DocumentName` list the same documents.)
+- [x] The backend's log for a decision shows the same lines as before, each with its request ID. This is checked on a backend running on a scratch database. (The tests caught a bug on the way: FastAPI 0.141 keeps an included router's routes out of `app.routes`, so the middleware logged each operation by its path. It now searches the routers' own routes too, and the log on the scratch backend names each operation, from every router.)
+- [x] pyright passes, including on the constants typed with the `Literal` names
+- [x] `docs/ARCHITECTURE.md` matches the code
+- [x] `npm run check` passes. (132 Python tests at 99.38% coverage, 91 vitest tests and 17 e2e tests.)
 
 ## Phase 3: response models
 

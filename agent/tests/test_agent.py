@@ -6,7 +6,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from agent import __main__ as cli
 from agent import main
 from agent.tests.stubs import api, failing, scripted, steps
-from backend.main import INSTRUCTIONS
+from backend.documents import INSTRUCTIONS
 
 REASON = "The flight was canceled for a crew problem, and every cost has a receipt."
 TOOLS = [

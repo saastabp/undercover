@@ -1,6 +1,9 @@
+from typing import get_args
+
 import pytest
 
 from backend import documents
+from backend.schemas import DocumentName
 
 
 def test_the_sections_of_the_manual_and_the_wording(client):
@@ -79,6 +82,10 @@ def test_only_the_wording_and_the_manual_are_documents():
         "policy_wording.md",
         "claims_manual.md",
     }
+
+
+def test_every_document_name_has_a_document():
+    assert list(documents.DOCUMENTS) == list(get_args(DocumentName))
 
 
 def test_a_short_line_is_returned_whole():

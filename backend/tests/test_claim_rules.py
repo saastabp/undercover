@@ -4,6 +4,7 @@ from contextlib import closing
 import pytest
 
 from backend import claims, db
+from backend.errors import RuleError
 
 REASON = "The delay was covered and the costs are within the plan's maximum."
 
@@ -347,7 +348,7 @@ def test_the_queue_shows_decisions_and_payments(client):
 def test_the_rules_work_without_http():
     with closing(db.connect()) as conn:
         claims.start_claim(conn, "CLM-1001")
-        with pytest.raises(claims.ClaimError) as refused:
+        with pytest.raises(RuleError) as refused:
             claims.start_claim(conn, "CLM-1001")
     assert refused.value.status_code == 409
 
@@ -375,25 +376,21 @@ def test_the_rules_log_each_key_operation(client, caplog):
         headers=headers,
         json={"handler_id": "HND-02", "amount": 1250},
     )
-    messages = [r.getMessage() for r in caplog.records if r.name == "undercover.claims"]
-    assert messages == [
-        "claim.status request_id=req-7 claim_id=CLM-1008 from=waiting to=in_progress",
-        "claim.status request_id=req-7 claim_id=CLM-1008 from=in_progress "
-        "to=waiting_for_signoff",
-        "decision.recorded request_id=req-7 claim_id=CLM-1008 decision=approve "
-        "payout_cents=125000",
-        "payment.refused request_id=req-7 claim_id=CLM-1008 reason=The payout of "
-        "$1,250.00 is over the $1,000.00 limit, so a handler must sign off and "
-        "confirm the payment",
-        "authorization request_id=req-7 action=sign_off claim_id=CLM-1008 "
-        "handler_id=HND-01 allowed=True reason=can_approve_over_limit",
-        "claim.status request_id=req-7 claim_id=CLM-1008 from=waiting_for_signoff "
-        "to=decided",
-        "claim.signed_off request_id=req-7 claim_id=CLM-1008 handler_id=HND-01",
-        "authorization request_id=req-7 action=confirm_payment claim_id=CLM-1008 "
-        "handler_id=HND-02 allowed=True reason=can_approve_over_limit",
-        "payment.recorded request_id=req-7 claim_id=CLM-1008 amount_cents=125000 "
-        "authorized_by=HND-02",
+    logged = [r for r in caplog.records if r.name == "undercover.claims"]
+    assert {r.request_id for r in logged} == {"req-7"}
+    assert [r.getMessage() for r in logged] == [
+        "claim.status claim_id=CLM-1008 from=waiting to=in_progress",
+        "claim.status claim_id=CLM-1008 from=in_progress to=waiting_for_signoff",
+        "decision.recorded claim_id=CLM-1008 decision=approve payout_cents=125000",
+        "payment.refused claim_id=CLM-1008 reason=The payout of $1,250.00 is over "
+        "the $1,000.00 limit, so a handler must sign off and confirm the payment",
+        "authorization action=sign_off claim_id=CLM-1008 handler_id=HND-01 "
+        "allowed=True reason=can_approve_over_limit",
+        "claim.status claim_id=CLM-1008 from=waiting_for_signoff to=decided",
+        "claim.signed_off claim_id=CLM-1008 handler_id=HND-01",
+        "authorization action=confirm_payment claim_id=CLM-1008 handler_id=HND-02 "
+        "allowed=True reason=can_approve_over_limit",
+        "payment.recorded claim_id=CLM-1008 amount_cents=125000 authorized_by=HND-02",
     ]
 
 
@@ -404,15 +401,13 @@ def test_failed_runs_are_logged(client, caplog):
     for _ in range(2):
         client.post("/api/claims/CLM-1001/start", headers=headers)
         client.post("/api/claims/CLM-1001/release", headers=headers, json=body)
-    messages = [r.getMessage() for r in caplog.records if r.name == "undercover.claims"]
-    assert messages == [
-        "claim.status request_id=req-8 claim_id=CLM-1001 from=waiting to=in_progress",
-        "claim.status request_id=req-8 claim_id=CLM-1001 from=in_progress to=waiting",
-        "claim.run_failed request_id=req-8 claim_id=CLM-1001 thread_id=t-1 "
-        "failed_runs=1",
-        "claim.status request_id=req-8 claim_id=CLM-1001 from=waiting to=in_progress",
-        "claim.status request_id=req-8 claim_id=CLM-1001 from=in_progress "
-        "to=left_for_handler",
-        "claim.run_failed request_id=req-8 claim_id=CLM-1001 thread_id=t-1 "
-        "failed_runs=2",
+    logged = [r for r in caplog.records if r.name == "undercover.claims"]
+    assert {r.request_id for r in logged} == {"req-8"}
+    assert [r.getMessage() for r in logged] == [
+        "claim.status claim_id=CLM-1001 from=waiting to=in_progress",
+        "claim.status claim_id=CLM-1001 from=in_progress to=waiting",
+        "claim.run_failed claim_id=CLM-1001 thread_id=t-1 failed_runs=1",
+        "claim.status claim_id=CLM-1001 from=waiting to=in_progress",
+        "claim.status claim_id=CLM-1001 from=in_progress to=left_for_handler",
+        "claim.run_failed claim_id=CLM-1001 thread_id=t-1 failed_runs=2",
     ]

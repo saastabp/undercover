@@ -11,6 +11,16 @@ The pilot is built: all six phases of `docs/PLAN.md` are done. The harness (`doc
   - `start_run` inserts with `ON CONFLICT DO NOTHING`, so the check for a run that already exists and the insert are one statement.
 
   A killed agent process is now listed under Known issues.
+- **Phase 2, the backend's layout.** The API is unchanged. Its schema parses to the same JSON as before; only the order of two operations in it moved, so `/docs` now lists `list_handlers` before `get_instructions`. The code moved:
+  - `backend/main.py` holds only the app, its startup, the request-logging middleware, the error handlers and the health check.
+  - Each area's routes are an `APIRouter` in `backend/routes/`: `claims.py`, `records.py`, `documents.py` (which also serves the instructions) and `runs.py`. `backend/routes/__init__.py` holds the database dependency they share. No route runs SQL.
+  - `backend/records.py` reads policies, customers' claim history and the handlers, with the SQL that was in the routes.
+  - `backend/schemas.py` holds the request models and, as `Literal` types, the claim states, decision kinds, payment states, step kinds, to-do states and document names. The rule modules' constants are typed with them.
+  - `backend/errors.py` holds `RuleError`, which replaces `ClaimError` for claims and runs alike.
+  - `backend/db.py` gains `now()`, which replaces the two copies of `_now()`. `backend/documents.py` names the instruction files.
+  - Every backend log line carries its request ID, set by a log record factory in `backend/logs.py` and printed by the log format, as in `INFO undercover.claims request_id=req-7 claim.status claim_id=CLM-1008 from=waiting to=in_progress`. No log call passes it any more.
+
+  `tests/test_layers.py` checks that each module imports only from the layers below its own (see `docs/PLAN_CLEANUP.md`), and fails on a module with no layer. `tests/` is checked by pytest, ruff, pyright and the pre-commit hook like the packages.
 
 ## The harness
 
