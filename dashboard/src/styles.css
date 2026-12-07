@@ -210,12 +210,14 @@ td::before {
 }
 
 .badge-decided,
-.badge-approve {
+.badge-approve,
+.badge-done {
   background: var(--sea-green);
 }
 
 .badge-in_progress,
-.badge-refer {
+.badge-refer,
+.badge-running {
   background: var(--marigold);
 }
 
@@ -224,7 +226,8 @@ td::before {
   background: var(--coral);
 }
 
-.badge-waiting {
+.badge-waiting,
+.badge-to_do {
   color: #ffffff;
   background: var(--cerulean);
 }
@@ -357,6 +360,60 @@ button:focus-visible {
   outline-offset: 2px;
 }
 
+.panel h3 {
+  margin: 20px 0 8px;
+  font-size: 1rem;
+}
+
+.run-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  margin: 0 0 16px;
+  color: var(--muted);
+}
+
+/* The to-do list fills one column, then the next, so it reads top to bottom.
+   Two columns at most, each wide enough for an item on one line. */
+.todos {
+  columns: 26rem 2;
+  column-gap: 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.todos li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 4px 0;
+  break-inside: avoid;
+  overflow-wrap: anywhere;
+}
+
+.todos .badge {
+  flex: none;
+  min-width: 9.5rem;
+  text-align: center;
+}
+
+.sections,
+.failed-runs {
+  margin: 0;
+  padding-left: 1.25em;
+}
+
+.failed-runs li + li {
+  margin-top: 12px;
+}
+
+.failed-runs p {
+  margin: 4px 0 0;
+  line-height: 1.5;
+}
+
 .instructions {
   max-width: 75ch;
   margin: 0;
@@ -366,10 +423,16 @@ button:focus-visible {
   overflow-wrap: anywhere;
 }
 
-/* Five counts fit in a row only at the page's full width. */
+/* Five counts fit in a row only at the page's full width, and the queue's nine
+   columns fit a 1024px screen only with narrower cells. */
 @media (width < 1200px) {
   .counts {
     grid-template-columns: repeat(3, 1fr);
+  }
+
+  .queue th,
+  .queue td {
+    padding-inline: 8px;
   }
 }
 
@@ -489,6 +552,17 @@ button:focus-visible {
   th,
   td {
     padding-inline: 6px;
+  }
+
+  /* On a phone, each to-do item's badge sits above its text. */
+  .todos li {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .todos .badge {
+    min-width: 0;
   }
 
   .history,

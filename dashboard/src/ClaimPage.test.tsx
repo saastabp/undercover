@@ -8,8 +8,15 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import type { Claim, Policy, Step } from "./api";
+import type { Claim, Step } from "./api";
 import { ClaimPage } from "./ClaimPage";
+import {
+  factsIn,
+  panel,
+  panelTitles,
+  renderClaim,
+  type Fact,
+} from "./claimPageQueries";
 import { dateTime } from "./format";
 import {
   CLAIM,
@@ -17,6 +24,7 @@ import {
   ELECTRONICS_PLUS,
   LARGE,
   POLICY,
+  RUN_ENDED,
   SIGN_OFF,
   STEPS,
   claimRoutes,
@@ -24,22 +32,10 @@ import {
   serve,
 } from "./testData";
 
-type Fact = [string | null, string | null];
-
 const CLAIM_PATH = "/api/claims/CLM-1001";
 const STEPS_PATH = "/api/claims/CLM-1001/steps";
 const DOWN =
   "The backend isn't responding. The claim will update when it's back.";
-
-/** The agent's closing note, the last step of every run. */
-const RUN_ENDED: Step = {
-  step_id: 5,
-  claim_id: "CLM-1001",
-  thread_id: "CLM-1001-40367f59",
-  kind: "note",
-  detail: "Run CLM-1001-40367f59 ended",
-  created_at: "2026-12-05T05:37:41+00:00",
-};
 
 afterEach(() => {
   cleanup();
@@ -47,41 +43,12 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** Renders a claim's page with the backend serving it, and waits for it. */
-async function renderClaim(claim: Claim, policy: Policy = POLICY) {
-  serve(claimRoutes(claim, policy));
-  render(<ClaimPage claimId={claim.claim_id} />);
-  await screen.findByRole("heading", { level: 1, name: claim.claim_id });
-}
-
-/** A panel, found by its heading. */
-function panel(title: string): HTMLElement {
-  return screen.getByRole("region", { name: title });
-}
-
-/** Each term and its value in a panel's list of facts, in order. */
-function factsIn(title: string): Fact[] {
-  return within(panel(title))
-    .getAllByRole("term")
-    .map((term) => [
-      term.textContent,
-      term.nextElementSibling?.textContent ?? null,
-    ]);
-}
-
 /** The text of each cell in each row of a panel's table, after the header. */
 function tableIn(title: string): (string | null)[][] {
   return within(panel(title))
     .getAllByRole("row")
     .slice(1)
     .map((row) => Array.from(row.children, (cell) => cell.textContent));
-}
-
-/** The headings of the page's panels, top to bottom. */
-function panelTitles(): (string | null)[] {
-  return screen
-    .getAllByRole("heading", { level: 2 })
-    .map((heading) => heading.textContent);
 }
 
 /** How many steps the Agent steps panel lists. */
@@ -192,6 +159,7 @@ it("shows the decision at the top once the claim is decided", async () => {
     ["Payout", "$420.00"],
     ["Reason", DECISION.reason],
     ["Policy section", "3. Trip Delay"],
+    ["Sections read", "None"],
     ["Decided", dateTime(DECISION.decided_at)],
     ["Paid", `$420.00, ${dateTime("2026-12-04T16:30:00+00:00")}`],
     ["Authorized by", "the UnderCover Agent"],
@@ -255,7 +223,7 @@ it.each<[string, Partial<Claim>, Fact[]]>([
   ],
 ])("shows the sign-off and payment of a claim %s", async (_, changes, rows) => {
   await renderClaim({ ...CLAIM, ...changes });
-  expect(factsIn("Decision").slice(5)).toEqual(rows);
+  expect(factsIn("Decision").slice(6)).toEqual(rows);
 });
 
 it("updates the page from a handler's sign-off", async () => {
@@ -284,7 +252,7 @@ it("updates the page from a handler's sign-off", async () => {
     await screen.findByRole("button", { name: "Confirm payment of $1,250.00" }),
   ).toBeDefined();
   expect(screen.getByText("Decided", { selector: ".badge" })).toBeDefined();
-  expect(factsIn("Decision").slice(5)).toEqual([
+  expect(factsIn("Decision").slice(6)).toEqual([
     ["Signed off by", `Dana Whitfield, ${dateTime(SIGN_OFF.signed_off_at)}`],
     ["Payment", "To confirm"],
   ]);

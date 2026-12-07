@@ -30,6 +30,12 @@ export async function post(page: Page, path: string, data: object) {
   expect(response.status(), await response.text()).toBe(200);
 }
 
+/** Replaces a resource through the dashboard's proxy, in the agent's place. */
+export async function put(page: Page, path: string, data: object) {
+  const response = await page.request.put(path, { data });
+  expect(response.status(), await response.text()).toBe(200);
+}
+
 /** What scrolls sideways: the page, or a panel by its heading or label. */
 export function sidewaysScrolling(page: Page): Promise<string[]> {
   return page.evaluate(() =>

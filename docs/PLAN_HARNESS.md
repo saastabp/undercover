@@ -330,13 +330,13 @@ Success criteria:
 
 Success criteria:
 
-- [ ] vitest covers the run panel (no run yet, running with items in each of the four statuses, ended with its summary), the sections read, and the failed runs on a claim left for a handler. Coverage is 80% or more
-- [ ] e2e: with the queue page open, a run started and its to-do list written through the API appear without a reload. An item moved to `done` shows Done on the next refresh, and the summary appears once the run ends
-- [ ] e2e: a claim released twice shows Left for a handler on the queue and in the counts, and its page lists both failed runs with their reasons
-- [ ] e2e: the queue page with a run, and a claim page with sections read, at 360, 768 and 1024px: nothing scrolls sideways and no panel is cut off
-- [ ] Playwright MCP: screenshots of the run panel in light and dark mode follow the brand, with rounded panels, no one-sided borders and the status colors above
-- [ ] `npm run e2e` passes, and the dev database is the same before and after
-- [ ] `npm run check` passes
+- [x] vitest covers the run panel (no run yet, running with items in each of the four statuses, ended with its summary), the sections read, and the failed runs on a claim left for a handler. Coverage is 80% or more. (100% of statements. The run's tests are in `RunPanel.test.tsx`, and the sections read and failed runs in `ClaimRuns.test.tsx`, because `ClaimPage.test.tsx` reached the 500-line limit; the claim page's shared test queries moved to `claimPageQueries.tsx`.)
+- [x] e2e: with the queue page open, a run started and its to-do list written through the API appear without a reload. An item moved to `done` shows Done on the next refresh, and the summary appears once the run ends
+- [x] e2e: a claim released twice shows Left for a handler on the queue and in the counts, and its page lists both failed runs with their reasons. (Its page is checked at the three screen sizes too.)
+- [x] e2e: the queue page with a run, and a claim page with sections read, at 360, 768 and 1024px: nothing scrolls sideways and no panel is cut off. (Changed during Phase 4: with a claim left for a handler in the queue, the e2e browser's table needed 936px at 1024px and had 928. Below 1200px the queue's cells now have 8px of side padding in place of 12px.)
+- [x] Playwright MCP: screenshots of the run panel in light and dark mode follow the brand, with rounded panels, no one-sided borders and the status colors above. (The first screenshot showed the to-do list in three narrow columns, with items wrapping. It's now two columns at most, each wide enough for an item on one line. A phone screenshot checked the badges stacked above their items.)
+- [x] `npm run e2e` passes, and the dev database is the same before and after. (Checked by its SHA-256 hash.)
+- [x] `npm run check` passes
 
 ## Phase 5: five claims, live, and handover
 

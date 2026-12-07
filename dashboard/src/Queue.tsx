@@ -1,20 +1,26 @@
 import { useEffect, useState } from "react";
-import { listClaims, type ClaimSummary } from "./api";
+import { getCurrentRun, listClaims, type ClaimSummary, type Run } from "./api";
 import { DecisionBadge, PaymentLabel, StatusBadge } from "./badges";
 import { STATUSES, date, label, money } from "./format";
+import { RunPanel } from "./RunPanel";
 
 const REFRESH_MS = 5000;
 
-/** The queue: a count for each state, then every claim, oldest first. */
+interface Loaded {
+  claims: ClaimSummary[];
+  run: Run | null;
+}
+
+/** The queue: a count for each state, the agent's current run, then every claim, oldest first. */
 export function Queue() {
-  const [claims, setClaims] = useState<ClaimSummary[] | null>(null);
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     const refresh = () => {
-      listClaims()
-        .then((queue) => {
-          setClaims(queue);
+      Promise.all([listClaims(), getCurrentRun()])
+        .then(([claims, run]) => {
+          setLoaded({ claims, run });
           setFailed(false);
         })
         .catch(() => {
@@ -36,12 +42,13 @@ export function Queue() {
           The backend isn't responding. The queue will update when it's back.
         </p>
       )}
-      {claims === null ? (
+      {loaded === null ? (
         <p className="muted">Loading the queue…</p>
       ) : (
         <>
-          <Counts claims={claims} />
-          <ClaimsTable claims={claims} />
+          <Counts claims={loaded.claims} />
+          <RunPanel run={loaded.run} />
+          <ClaimsTable claims={loaded.claims} />
         </>
       )}
     </>

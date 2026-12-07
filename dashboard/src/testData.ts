@@ -5,12 +5,16 @@ import type {
   ClaimHistory,
   ClaimSummary,
   Decision,
+  FailedRun,
   Handler,
   Payment,
   Policy,
+  Run,
   SignOff,
   Step,
   StepKind,
+  Todo,
+  TodoStatus,
 } from "./api";
 
 /** CLM-1001 from the seed data, shortened, before the agent has worked it. */
@@ -153,6 +157,62 @@ export const STEPS: Step[] = [
     "Approved and paid $420 for the trip delay costs under Section 3.",
     "2026-12-05T05:37:40+00:00",
   ),
+];
+
+/** The agent's closing note, the last step of every run. */
+export const RUN_ENDED: Step = step(
+  7,
+  "note",
+  "Run CLM-1001-40367f59 ended",
+  "2026-12-05T05:37:41+00:00",
+);
+
+function todo(position: number, content: string, status: TodoStatus): Todo {
+  return { position, content, status };
+}
+
+/** A run of the queue agent part way through, with an item in each status. */
+export const RUN: Run = {
+  run_id: "run-3f9c2a1b",
+  cap: 5,
+  started_at: "2026-12-07T09:00:00+00:00",
+  ended_at: null,
+  summary: null,
+  todos: [
+    todo(1, "CLM-1001: trip delay, $420.00 claimed", "done"),
+    todo(
+      2,
+      "CLM-1008: trip cancellation, $2,440.00 claimed",
+      "left_for_handler",
+    ),
+    todo(3, "CLM-1011: baggage, $1,510.00 claimed", "in_progress"),
+    todo(4, "CLM-1018: baggage delay, $260.00 claimed", "to_do"),
+  ],
+};
+
+/** The same run once it has ended, with its summary. */
+export const ENDED_RUN: Run = {
+  ...RUN,
+  ended_at: "2026-12-07T09:12:00+00:00",
+  summary:
+    "Worked 4 claims: 3 approved and paid, $1,190.00 in all. CLM-1008 failed twice and is left for a handler.",
+  todos: RUN.todos.map((item) =>
+    item.status === "left_for_handler" ? item : { ...item, status: "done" },
+  ),
+};
+
+/** Two failed runs, which leave a claim for a handler. */
+export const FAILED_RUNS: FailedRun[] = [
+  {
+    thread_id: "CLM-1001-1a2b3c4d",
+    reason: "The run ended without a decision",
+    failed_at: "2026-12-07T09:01:00+00:00",
+  },
+  {
+    thread_id: "CLM-1001-5e6f7a8b",
+    reason: "The run failed with ReadTimeout: The read operation timed out",
+    failed_at: "2026-12-07T09:05:00+00:00",
+  },
 ];
 
 /** CLM-1001's policy: UnderCover Premium with no add-ons. */

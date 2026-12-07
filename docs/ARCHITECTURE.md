@@ -43,7 +43,7 @@ flowchart TB
   e2e[["Playwright e2e tests"]]
 
   handler -->|clicks| dashboard
-  dashboard -->|"fetch /api: reads, polling, sign_off, confirm_payment"| proxy
+  dashboard -->|"fetch /api: reads, polling, get_current_run, sign_off, confirm_payment"| proxy
   proxy -->|HTTP| routes
   routes -->|function call| claims
   routes -->|function call| runs
@@ -96,4 +96,5 @@ flowchart TB
 | Runner, agent loop and tools | `agent/main.py` | Phase 3; Phase 5 adds the closing note; Phase 6 adds model retries; Harness Phase 2 adds the document tools, tool retries and the call limit |
 | Dashboard: queue and claim pages, for desktop, tablet and phone | `dashboard/src/` | Phase 4 |
 | Dashboard: steps, sign-off, payment confirmation, instructions | `dashboard/src/` | Phase 5; Harness Phase 3 shows both sets of instructions |
+| Dashboard: the current run's panel, the sections read, failed runs | `dashboard/src/` | Harness Phase 4 |
 | Playwright e2e tests on their own servers | `e2e/`, `playwright.config.ts` | Phases 4 and 5 |

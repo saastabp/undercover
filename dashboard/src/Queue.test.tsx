@@ -9,7 +9,9 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import type { ClaimSummary } from "./api";
 import { Queue } from "./Queue";
-import { CLAIM, serve, summaryOf } from "./testData";
+import { CLAIM, RUN, serve, summaryOf } from "./testData";
+
+const NO_RUN = { "/api/runs/current": null };
 
 const DOWN =
   "The backend isn't responding. The queue will update when it's back.";
@@ -56,7 +58,7 @@ const QUEUE: ClaimSummary[] = [
 
 /** Renders the queue with the backend serving QUEUE, and waits for it. */
 async function renderQueue() {
-  serve({ "/api/claims": QUEUE });
+  serve({ "/api/claims": QUEUE, ...NO_RUN });
   render(<Queue />);
   await screen.findByRole("table");
 }
@@ -155,26 +157,46 @@ it.each([
   expect(within(rowOf(claimId)).getByText(text).className).toBe(className);
 });
 
-it("refreshes every 5 seconds until it closes", async () => {
+it("shows the agent's current run between the counts and the claims", async () => {
+  await renderQueue();
+  const regions = screen
+    .getAllByRole("region")
+    .map((region) => region.getAttribute("aria-label") ?? region.textContent);
+  expect(regions[0]).toBe("Claims in each state");
+  expect(regions[1]).toMatch(/^Current run/);
+  expect(regions[2]).toBe("Claims");
+  expect(screen.getByText("The agent hasn't run the queue yet.")).toBeDefined();
+});
+
+it("refreshes the claims and the current run every 5 seconds until it closes", async () => {
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
-  serve({ "/api/claims": [row("CLM-1002", { status: "waiting" })] });
+  serve({ "/api/claims": [row("CLM-1002", { status: "waiting" })], ...NO_RUN });
   const { unmount } = render(<Queue />);
   await screen.findByRole("table");
 
   const refreshed = serve({
     "/api/claims": [row("CLM-1002", { status: "in_progress" })],
+    "/api/runs/current": RUN,
   });
   await act(() => vi.advanceTimersByTimeAsync(4999));
   expect(refreshed).not.toHaveBeenCalled();
   await act(() => vi.advanceTimersByTimeAsync(1));
-  expect(refreshed).toHaveBeenCalledOnce();
+  expect(refreshed.mock.calls.map(([path]) => path)).toEqual([
+    "/api/claims",
+    "/api/runs/current",
+  ]);
   await waitFor(() => {
     expect(stateOf("CLM-1002")).toEqual(["In progress", "", "", ""]);
   });
+  expect(
+    within(screen.getByRole("list", { name: "To-do list" })).getAllByRole(
+      "listitem",
+    ),
+  ).toHaveLength(RUN.todos.length);
 
   unmount();
   await vi.advanceTimersByTimeAsync(10000);
-  expect(refreshed).toHaveBeenCalledOnce();
+  expect(refreshed).toHaveBeenCalledTimes(2);
 });
 
 it("shows an alert while the backend is down, and keeps the last queue", async () => {
@@ -184,7 +206,7 @@ it("shows an alert while the backend is down, and keeps the last queue", async (
   expect((await screen.findByRole("alert")).textContent).toBe(DOWN);
   expect(screen.getByText("Loading the queue…")).toBeDefined();
 
-  serve({ "/api/claims": QUEUE });
+  serve({ "/api/claims": QUEUE, ...NO_RUN });
   await act(() => vi.advanceTimersByTimeAsync(5000));
   await waitFor(() => {
     expect(screen.queryByRole("alert")).toBeNull();

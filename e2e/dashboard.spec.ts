@@ -118,6 +118,7 @@ test("a decision made through the API shows in the queue and on the claim", asyn
     "$420.00",
     REASON,
     "3. Trip Delay",
+    "None",
     /2026/,
     /^\$420\.00, /,
     "the UnderCover Agent",

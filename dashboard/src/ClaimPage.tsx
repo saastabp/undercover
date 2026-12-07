@@ -8,6 +8,7 @@ import {
   type Claim,
   type ClaimHistory,
   type Decision,
+  type FailedRun,
   type Policy,
   type Step,
 } from "./api";
@@ -136,8 +137,12 @@ function ClaimDetails({
         <DecisionPanel
           claim={claim}
           decision={claim.decision}
+          steps={steps}
           onDone={onDone}
         />
+      )}
+      {claim.status === "left_for_handler" && (
+        <FailedRuns failedRuns={claim.failed_runs} />
       )}
       <div className="columns">
         <Panel title="Claim">
@@ -188,8 +193,14 @@ function ClaimDetails({
 function DecisionPanel({
   claim,
   decision,
+  steps,
   onDone,
-}: Readonly<{ claim: Claim; decision: Decision; onDone: OnDone }>) {
+}: Readonly<{
+  claim: Claim;
+  decision: Decision;
+  steps: Step[];
+  onDone: OnDone;
+}>) {
   return (
     <Panel title="Decision">
       <Facts
@@ -198,11 +209,58 @@ function DecisionPanel({
           ["Payout", <Amount value={decision.payout} />],
           ["Reason", decision.reason],
           ["Policy section", decision.policy_section],
+          ["Sections read", <SectionsRead steps={steps} />],
           ["Decided", dateTime(decision.decided_at)],
           ...signOffAndPayment(claim),
         ]}
       />
       <HandlerActions claim={claim} onDone={onDone} />
+    </Panel>
+  );
+}
+
+/**
+ * The sections of the wording and the manual the agent read in the run that
+ * decided the claim, each once. That's the latest run: a decided claim can't
+ * be started again.
+ */
+function SectionsRead({ steps }: Readonly<{ steps: Step[] }>) {
+  const thread = steps.at(-1)?.thread_id;
+  const read = steps
+    .filter((step) => step.kind === "read" && step.thread_id === thread)
+    .map((step) => step.detail);
+  const sections = [...new Set(read)];
+  if (sections.length === 0) {
+    return <>None</>;
+  }
+  return (
+    <ul className="sections">
+      {sections.map((section) => (
+        <li key={section}>{section}</li>
+      ))}
+    </ul>
+  );
+}
+
+/** A claim the agent couldn't work: its failed runs, each with its time and reason. */
+function FailedRuns({ failedRuns }: Readonly<{ failedRuns: FailedRun[] }>) {
+  return (
+    <Panel title="Failed runs">
+      <p className="story">
+        The agent couldn't work this claim: its runs failed twice before a
+        decision, so it's left for a handler to decide.
+      </p>
+      <ol className="failed-runs">
+        {failedRuns.map((run) => (
+          <li key={run.thread_id}>
+            <p>
+              <time dateTime={run.failed_at}>{dateTime(run.failed_at)}</time>{" "}
+              <span className="mono muted">{run.thread_id}</span>
+            </p>
+            <p>{run.reason}</p>
+          </li>
+        ))}
+      </ol>
     </Panel>
   );
 }

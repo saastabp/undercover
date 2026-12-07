@@ -47,10 +47,10 @@ test("a handler signs off a large approval, then another confirms its payment", 
     "Confirm payment of $1,250.00",
   ]);
   await expect(statusBadge(page)).toHaveText("Decided");
-  await expect(decision.getByRole("definition").nth(5)).toHaveText(
+  await expect(decision.getByRole("definition").nth(6)).toHaveText(
     /^Dana Whitfield, /,
   );
-  await expect(decision.getByRole("definition").nth(6)).toHaveText(
+  await expect(decision.getByRole("definition").nth(7)).toHaveText(
     "To confirm",
   );
   expect((await claimFromBackend(page, "CLM-1003")).payment).toBeNull();
@@ -72,6 +72,7 @@ test("a handler signs off a large approval, then another confirms its payment", 
     "Payout",
     "Reason",
     "Policy section",
+    "Sections read",
     "Decided",
     "Signed off by",
     "Paid",
@@ -82,6 +83,7 @@ test("a handler signs off a large approval, then another confirms its payment", 
     "$1,250.00",
     REASON,
     "6. Emergency Medical",
+    "None",
     /\d/,
     /^Dana Whitfield, /,
     /^\$1,250\.00, /,

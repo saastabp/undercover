@@ -155,6 +155,25 @@ export interface Handler {
   can_approve_over_limit: boolean;
 }
 
+export type TodoStatus = "to_do" | "in_progress" | "done" | "left_for_handler";
+
+/** One item on a run's to-do list. */
+export interface Todo {
+  position: number;
+  content: string;
+  status: TodoStatus;
+}
+
+/** A run of the queue agent. ended_at and summary are null while it runs. */
+export interface Run {
+  run_id: string;
+  cap: number;
+  started_at: string;
+  ended_at: string | null;
+  summary: string | null;
+  todos: Todo[];
+}
+
 /** A response from the backend other than 2xx, with its HTTP status. */
 export class ApiError extends Error {
   readonly status: number;
@@ -224,6 +243,11 @@ export function listSteps(claimId: string): Promise<Step[]> {
 /** The claims handlers. */
 export function listHandlers(): Promise<Handler[]> {
   return get("/api/handlers");
+}
+
+/** The queue agent's latest run, with its to-do list, or null before the first run. */
+export function getCurrentRun(): Promise<Run | null> {
+  return get("/api/runs/current");
 }
 
 /** The UnderCover Agent's instructions: for running the queue and for working a claim. */

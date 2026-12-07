@@ -20,6 +20,7 @@ function renderAt(hash: string) {
   window.location.hash = hash;
   const fetchMock = serve({
     "/api/claims": [summaryOf(CLAIM)],
+    "/api/runs/current": null,
     "/api/instructions": {
       queue: "# Running the queue",
       claim: "# Working a claim",
