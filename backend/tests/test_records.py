@@ -162,9 +162,11 @@ def test_the_policy_wording_is_no_longer_served_whole(client):
     assert client.get("/api/policy-wording").status_code == 404
 
 
-def test_instructions_are_served_from_the_file(client):
-    text = client.get("/api/instructions").json()["text"]
-    assert text == main.INSTRUCTIONS.read_text()
+def test_both_sets_of_instructions_are_served_from_their_files(client):
+    assert client.get("/api/instructions").json() == {
+        "queue": (main.INSTRUCTIONS / "queue.md").read_text(),
+        "claim": (main.INSTRUCTIONS / "claim.md").read_text(),
+    }
 
 
 def test_list_handlers(client):

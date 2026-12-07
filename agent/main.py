@@ -377,23 +377,41 @@ def report(claim: dict[str, Any]) -> str:
     return line
 
 
+def tool_retry(tools: list[str] | None = None) -> ToolRetryMiddleware:
+    """Build the middleware that retries a tool whose call to the backend fails.
+
+    Parameters
+    ----------
+    tools : list[str] or None
+        The names of the tools to retry, or None for every tool.
+
+    Returns
+    -------
+    ToolRetryMiddleware
+        A retry of a call that fails with a network error or a 5xx, twice with
+        backoff. If it still fails, the error is raised and the run fails.
+    """
+    return ToolRetryMiddleware(
+        max_retries=TOOL_RETRIES,
+        tools=list(tools) if tools else None,
+        retry_on=(httpx.TransportError, httpx.HTTPStatusError),
+        on_failure="error",
+        initial_delay=TOOL_RETRY_DELAY,
+    )
+
+
 def harness() -> list[AgentMiddleware[Any, Any, Any]]:
     """Build the middleware that puts the claim agent's problems right.
 
     Returns
     -------
     list[AgentMiddleware[Any, Any, Any]]
-        A retry of a call to the backend that fails with a network error or a
-        5xx, twice with backoff before the run fails; and a stop after
-        ``MODEL_CALL_LIMIT`` model calls, which ends the run without a decision.
+        A retry of a call to the backend that fails, from ``tool_retry()``; and a
+        stop after ``MODEL_CALL_LIMIT`` model calls, which ends the run without
+        a decision.
     """
     return [
-        ToolRetryMiddleware(
-            max_retries=TOOL_RETRIES,
-            retry_on=(httpx.TransportError, httpx.HTTPStatusError),
-            on_failure="error",
-            initial_delay=TOOL_RETRY_DELAY,
-        ),
+        tool_retry(),
         ModelCallLimitMiddleware(run_limit=MODEL_CALL_LIMIT, exit_behavior="end"),
     ]
 
@@ -439,7 +457,7 @@ def run(
         raise ClaimUnavailableError(started.json()["detail"])
     reason = "The run ended without a decision"
     try:
-        instructions = api.call("GET", "/api/instructions").json()["text"]
+        instructions = api.call("GET", "/api/instructions").json()["claim"]
         agent = create_agent(
             llm or model(),
             tools=claim_tools(api, claim_id),

@@ -1,13 +1,12 @@
 import httpx
 import pytest
-from fastapi.testclient import TestClient
 from langchain.agents.middleware import ModelCallLimitMiddleware, ToolRetryMiddleware
-from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from agent import __main__ as cli
 from agent import main
-from backend.main import INSTRUCTIONS, app
+from agent.tests.stubs import api, failing, scripted, steps
+from backend.main import INSTRUCTIONS
 
 REASON = "The flight was canceled for a crew problem, and every cost has a receipt."
 TOOLS = [
@@ -33,38 +32,6 @@ LOOK_UP = [
 ]
 
 
-class StubModel(GenericFakeChatModel):
-    """A chat model that gives scripted replies in place of a real model."""
-
-    def bind_tools(self, tools, **kwargs):
-        return self
-
-
-def scripted(*turns):
-    """Script a model: each turn is a (tool, args) call, or the final reply."""
-    messages = []
-    for number, turn in enumerate(turns):
-        if isinstance(turn, str):
-            messages.append(AIMessage(content=turn))
-        else:
-            name, args = turn
-            call = {"name": name, "args": args, "id": f"call-{number}"}
-            messages.append(AIMessage(content="", tool_calls=[call]))
-    return StubModel(messages=iter(messages))
-
-
-def failing():
-    """A model that reads the claim, then fails as an unavailable provider would."""
-
-    def replies():
-        yield AIMessage(
-            content="", tool_calls=[{"name": "get_claim", "args": {}, "id": "1"}]
-        )
-        raise RuntimeError("The model is unavailable")
-
-    return StubModel(messages=replies())
-
-
 def decision(verdict, payout):
     return (
         "record_decision",
@@ -75,15 +42,6 @@ def decision(verdict, payout):
             "policy_section": "3. Trip Delay",
         },
     )
-
-
-def api(method, path, body=None):
-    with TestClient(app) as client:
-        return client.request(method, path, json=body).json()
-
-
-def steps(claim_id):
-    return api("GET", f"/api/claims/{claim_id}/steps")
 
 
 def flaky(monkeypatch, path, failures):
@@ -98,12 +56,6 @@ def flaky(monkeypatch, path, failures):
         return call(self, method, target, body)
 
     monkeypatch.setattr(main.Api, "call", failing_call)
-
-
-@pytest.fixture(autouse=True)
-def backend(monkeypatch):
-    monkeypatch.setattr(main, "backend", lambda: TestClient(app))
-    monkeypatch.setattr(main, "TOOL_RETRY_DELAY", 0)
 
 
 def test_the_agent_looks_things_up_then_decides_and_pays():
@@ -167,7 +119,7 @@ def test_the_agent_is_built_from_the_served_instructions_and_its_harness(
 
     monkeypatch.setattr(main, "create_agent", spy)
     main.run("CLM-1001", "t-1", scripted("Nothing to decide yet."))
-    assert seen["prompt"] == INSTRUCTIONS.read_text()
+    assert seen["prompt"] == (INSTRUCTIONS / "claim.md").read_text()
     assert seen["tools"] == TOOLS
     retry, limit = seen["middleware"]
     assert isinstance(retry, ToolRetryMiddleware)
@@ -355,31 +307,11 @@ def test_a_section_read_is_a_step_naming_the_section():
     assert main.steps_of(invalid)[0][0] == "tool_result"
 
 
-def test_the_command_line_works_waiting_claims_oldest_first(monkeypatch, capsys):
-    api("POST", "/api/claims/CLM-1001/start")
+def test_the_command_line_works_named_claims_in_order(monkeypatch, capsys, caplog):
     worked = []
 
     def run(claim_id, thread_id):
         assert thread_id.startswith(f"{claim_id}-")
-        worked.append(claim_id)
-        return {
-            "claim_id": claim_id,
-            "status": "decided",
-            "decision": {"decision": "refer", "payout": 0.0},
-            "payment_state": None,
-        }
-
-    monkeypatch.setattr(cli, "run", run)
-    assert cli.main([]) == 0
-    assert len(worked) == 24
-    assert worked[:3] == ["CLM-1008", "CLM-1011", "CLM-1018"]
-    assert capsys.readouterr().out.splitlines()[0] == "CLM-1008  decided  refer"
-
-
-def test_the_command_line_goes_on_when_a_run_fails(monkeypatch, capsys, caplog):
-    worked = []
-
-    def run(claim_id, thread_id):
         worked.append(claim_id)
         if claim_id == "CLM-1008":
             return main.run(claim_id, thread_id, failing())
@@ -391,9 +323,9 @@ def test_the_command_line_goes_on_when_a_run_fails(monkeypatch, capsys, caplog):
         }
 
     monkeypatch.setattr(cli, "run", run)
-    assert cli.main([]) == 1
-    assert len(worked) == 25
-    assert capsys.readouterr().out.splitlines()[:3] == [
+    assert cli.main(["CLM-1001", "CLM-1008", "CLM-1011"]) == 1
+    assert worked == ["CLM-1001", "CLM-1008", "CLM-1011"]
+    assert capsys.readouterr().out.splitlines() == [
         "CLM-1001  decided  refer",
         "CLM-1008  waiting  The run failed with RuntimeError: The model is "
         "unavailable. It is back in the queue for one more try",

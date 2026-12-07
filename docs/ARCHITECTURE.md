@@ -30,9 +30,12 @@ flowchart TB
 
   subgraph agentproc["Agent process: uv run -m agent"]
     cli["Command line<br/>agent/__main__.py"]
-    runner["Runner<br/>run(claim_id, thread_id)"]
-    loop["Agent loop<br/>create_agent, tool retries, call limit"]
-    tools["Tools<br/>thin HTTP wrappers, tied to the claim"]
+    queuerunner["Queue runner<br/>run_queue(run_id, cap)"]
+    queueloop["Queue agent loop<br/>create_agent, missed-claims check"]
+    queuetools["Queue tools<br/>list_waiting_claims, write_todos, work_claim"]
+    runner["Claim runner<br/>run(claim_id, thread_id)"]
+    loop["Claim agent loop<br/>create_agent, tool retries, call limit"]
+    tools["Claim tools<br/>thin HTTP wrappers, tied to the claim"]
   end
 
   openrouter[["OpenRouter model"]]
@@ -49,8 +52,17 @@ flowchart TB
   claims -->|SQL| sqlite
   runs -->|SQL| sqlite
 
-  cli -->|"HTTP: list_claims"| routes
-  cli -->|"function call, one claim at a time"| runner
+  cli -->|"HTTP: list_claims, to set the cap"| routes
+  cli -->|"function call: a capped run"| queuerunner
+  cli -->|"function call: one named claim"| runner
+  queuerunner -->|"HTTP: start_run, get_instructions, end_run"| routes
+  queuerunner -->|"invoke"| queueloop
+  queueloop -->|"model request"| openrouter
+  openrouter -.->|"tool calls or summary"| queueloop
+  queueloop -->|"tool call"| queuetools
+  queuetools -->|"HTTP: list_claims, write_todos"| routes
+  queuetools -->|"work_claim: function call, fresh context"| runner
+  runner -.->|"one-line report"| queuetools
   runner -->|"HTTP: start, get_instructions, record_step, get_claim, release"| routes
   runner -->|"invoke and stream"| loop
   loop -->|"model request"| openrouter
@@ -79,8 +91,9 @@ flowchart TB
 | Reset | `backend/reset.py` | Phase 1 |
 | Vite `/api` proxy | `dashboard/vite.config.ts` | the skeleton |
 | Vite `/api` proxy's target from `UNDERCOVER_API_URL` | `dashboard/vite.config.ts` | Phase 4 |
-| Command line | `agent/__main__.py` | Phase 3; Phase 6 goes on past a failed claim |
+| Command line | `agent/__main__.py` | Phase 3; Phase 6 goes on past a failed claim; Harness Phase 3 runs the queue agent, with `--cap` |
+| Queue runner, queue agent loop, queue tools and the missed-claims check | `agent/queue.py` | Harness Phase 3 |
 | Runner, agent loop and tools | `agent/main.py` | Phase 3; Phase 5 adds the closing note; Phase 6 adds model retries; Harness Phase 2 adds the document tools, tool retries and the call limit |
 | Dashboard: queue and claim pages, for desktop, tablet and phone | `dashboard/src/` | Phase 4 |
-| Dashboard: steps, sign-off, payment confirmation, instructions | `dashboard/src/` | Phase 5 |
+| Dashboard: steps, sign-off, payment confirmation, instructions | `dashboard/src/` | Phase 5; Harness Phase 3 shows both sets of instructions |
 | Playwright e2e tests on their own servers | `e2e/`, `playwright.config.ts` | Phases 4 and 5 |

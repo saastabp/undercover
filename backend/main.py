@@ -33,7 +33,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("undercover.backend")
 
-INSTRUCTIONS = Path(__file__).parent / "instructions" / "claim.md"
+INSTRUCTIONS = Path(__file__).parent / "instructions"
 INTERNAL_ERROR = {"detail": "Internal server error"}
 HANDLERS_SQL = """
 SELECT handler_id, name, role, can_approve_over_limit
@@ -451,8 +451,11 @@ def get_claim_history(customer_id: str, db: Db) -> dict[str, Any]:
 
 @app.get("/api/instructions", operation_id="get_instructions")
 def get_instructions() -> dict[str, str]:
-    """Get the UnderCover Agent's instructions."""
-    return {"text": INSTRUCTIONS.read_text()}
+    """Get the agent's instructions for running the queue and working a claim."""
+    return {
+        "queue": (INSTRUCTIONS / "queue.md").read_text(),
+        "claim": (INSTRUCTIONS / "claim.md").read_text(),
+    }
 
 
 @app.get("/api/handlers", operation_id="list_handlers")

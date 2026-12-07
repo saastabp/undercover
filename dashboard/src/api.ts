@@ -226,9 +226,15 @@ export function listHandlers(): Promise<Handler[]> {
   return get("/api/handlers");
 }
 
+/** The UnderCover Agent's instructions: for running the queue and for working a claim. */
+export interface Instructions {
+  queue: string;
+  claim: string;
+}
+
 /** The UnderCover Agent's instructions. */
-export async function getInstructions(): Promise<string> {
-  return (await get<{ text: string }>("/api/instructions")).text;
+export function getInstructions(): Promise<Instructions> {
+  return get("/api/instructions");
 }
 
 /** A handler's sign-off of an approval over the limit. It pays nothing. */

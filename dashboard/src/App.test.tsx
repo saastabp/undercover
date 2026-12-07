@@ -20,7 +20,10 @@ function renderAt(hash: string) {
   window.location.hash = hash;
   const fetchMock = serve({
     "/api/claims": [summaryOf(CLAIM)],
-    "/api/instructions": { text: "# The UnderCover Agent" },
+    "/api/instructions": {
+      queue: "# Running the queue",
+      claim: "# Working a claim",
+    },
     ...claimRoutes(CLAIM),
   });
   render(<App />);
@@ -78,7 +81,7 @@ it("opens a claim from the queue and goes back", async () => {
 it("shows the agent's instructions at #/instructions without loading the queue", async () => {
   const fetchMock = renderAt("#/instructions");
   expect(
-    await screen.findByRole("region", { name: "Instructions" }),
+    await screen.findByRole("region", { name: "Running the queue" }),
   ).toBeDefined();
   expect(
     screen.getByRole("heading", { level: 1, name: "Agent instructions" }),

@@ -306,18 +306,18 @@ Success criteria:
 
 Success criteria:
 
-- [ ] **To-do list:** a stub queue run that writes a to-do list, then updates it as it works two claims, leaves the run's list in the backend with both items `done`
-- [ ] **Cap:** a stub run with a cap of 2 that tries a third claim gets "this run's cap of 2 claims is reached". The third claim and every other claim stay `waiting`
-- [ ] **A failed claim doesn't stop the run:** in a stub run of three claims where the second claim's agent raises, the first and third are decided, and the second's report says it failed and is back in the queue
-- [ ] **Tried again:** in the same run, the queue agent works the failed claim again and it's decided on its second try
-- [ ] **Left for a handler:** a claim whose claim agent fails on both tries ends `left_for_handler`, and its report says so
-- [ ] **The check for missed claims:** a stub run with a cap of 3 tries to finish after 2 claims. The middleware sends it back with a message naming the waiting claims, and it works a third. A stub that tries to finish with a failed claim still waiting is sent back too. A stub that keeps refusing is let go after three reminders, and the command line reports the claims it missed
-- [ ] The run's summary is the queue agent's final reply, stored by `end_run`. A run whose queue agent raises still ends, with the error in its summary
-- [ ] `work_claim` on a claim that's already decided returns "not worked" with the reason, and doesn't count against the cap
-- [ ] The queue agent's system prompt is the served `queue` instructions, and the claim agent's is the `claim` instructions
-- [ ] Command-line tests: `--cap 5` passes 5, no arguments passes the number of claims waiting, and `CLM-1001` works only that claim
-- [ ] vitest and e2e: the Instructions page shows both sets of instructions, read-only, at 360, 768 and 1024px
-- [ ] `npm run check` passes
+- [x] **To-do list:** a stub queue run that writes a to-do list, then updates it as it works two claims, leaves the run's list in the backend with both items `done`
+- [x] **Cap:** a stub run with a cap of 2 that tries a third claim gets "this run's cap of 2 claims is reached". The third claim and every other claim stay `waiting`. (The refusal is also printed, like any other claim's report.)
+- [x] **A failed claim doesn't stop the run:** in a stub run of three claims where the second claim's agent raises, the first and third are decided, and the second's report says it failed and is back in the queue
+- [x] **Tried again:** in the same run, the queue agent works the failed claim again and it's decided on its second try
+- [x] **Left for a handler:** a claim whose claim agent fails on both tries ends `left_for_handler`, and its report says so
+- [x] **The check for missed claims:** a stub run with a cap of 3 tries to finish after 2 claims. The middleware sends it back with a message naming the waiting claims, and it works a third. A stub that tries to finish with a failed claim still waiting is sent back too. A stub that keeps refusing is let go after three reminders, and the command line reports the claims it missed
+- [x] The run's summary is the queue agent's final reply, stored by `end_run`. A run whose queue agent raises still ends, with the error in its summary
+- [x] `work_claim` on a claim that's already decided returns "not worked" with the reason, and doesn't count against the cap
+- [x] The queue agent's system prompt is the served `queue` instructions, and the claim agent's is the `claim` instructions
+- [x] Command-line tests: `--cap 5` passes 5, no arguments passes the number of claims waiting, and `CLM-1001` works only that claim. (Added during Phase 3: the exit status is also 1 when the run missed claims, and the queue agent's own backend calls, `list_waiting_claims` and `write_todos`, get the same tool retry as the claim agent's.)
+- [x] vitest and e2e: the Instructions page shows both sets of instructions, read-only, at 360, 768 and 1024px
+- [x] `npm run check` passes
 
 ## Phase 4: the run on the dashboard
 

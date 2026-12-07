@@ -3,8 +3,14 @@ import { afterEach, expect, it, vi } from "vitest";
 import { InstructionsPage } from "./InstructionsPage";
 import { serve } from "./testData";
 
-const TEXT = [
-  "# The UnderCover Agent",
+const QUEUE = [
+  "# Running the queue",
+  "",
+  "1. Call `list_waiting_claims`.",
+  "2. Hand each claim to `work_claim`.",
+].join("\n");
+const CLAIM = [
+  "# Working a claim",
   "",
   "You are the UnderCover Agent.",
   "",
@@ -17,22 +23,32 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("shows the agent's instructions exactly as the backend serves them", async () => {
-  serve({ "/api/instructions": { text: TEXT } });
+/** The text of the instructions under a heading, as the page shows it. */
+function shown(title: string): string | null {
+  const panel = screen.getByRole("region", { name: title });
+  return panel.querySelector("pre")?.textContent ?? null;
+}
+
+it("shows both sets of instructions exactly as the backend serves them", async () => {
+  serve({ "/api/instructions": { queue: QUEUE, claim: CLAIM } });
   render(<InstructionsPage />);
   expect(screen.getByText("Loading the instructions…")).toBeDefined();
 
-  const panel = await screen.findByRole("region", { name: "Instructions" });
-  expect(panel.textContent).toBe(TEXT);
+  await screen.findByRole("region", { name: "Running the queue" });
+  expect(shown("Running the queue")).toBe(QUEUE);
+  expect(shown("Working a claim")).toBe(CLAIM);
   expect(
     screen.getByRole("heading", { level: 1, name: "Agent instructions" }),
   ).toBeDefined();
+  expect(
+    screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent),
+  ).toEqual(["Running the queue", "Working a claim"]);
 });
 
 it("has no way to edit the instructions", async () => {
-  serve({ "/api/instructions": { text: TEXT } });
+  serve({ "/api/instructions": { queue: QUEUE, claim: CLAIM } });
   const { container } = render(<InstructionsPage />);
-  await screen.findByRole("region", { name: "Instructions" });
+  await screen.findByRole("region", { name: "Working a claim" });
 
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(screen.queryByRole("button")).toBeNull();
