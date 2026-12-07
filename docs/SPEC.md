@@ -21,7 +21,7 @@ Our goal is to handle claims straight through, as accurately as our handlers do.
 
 ## What the team needs to see
 
-- The queue, with where each claim stands: waiting, in progress, waiting for sign-off, decided or left for a handler.
+- The queue, with where each claim stands: waiting, in progress, waiting for sign-off, decided or left for a handler. The queue can be filtered to one state, and shown 10, 25 or 50 claims at a time.
 - The current run's to-do list, with each item to do, in progress, done or left for a handler, and its summary once it ends.
 - Each claim in full, with the agent's decision and its reasons.
 - What the agent is doing on a claim while it works, step by step.

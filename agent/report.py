@@ -29,6 +29,30 @@ def usd(amount: float) -> str:
     return f"${amount:,.2f}"
 
 
+def claim_count(count: int) -> str:
+    """Write a number of claims, with "claim" for one and "claims" for any other.
+
+    Parameters
+    ----------
+    count : int
+        The number of claims.
+
+    Returns
+    -------
+    str
+        The number and the noun.
+
+    Examples
+    --------
+    >>> claim_count(1)
+    '1 claim'
+    >>> claim_count(5)
+    '5 claims'
+    """
+    noun = "claim" if count == 1 else "claims"
+    return f"{count} {noun}"
+
+
 def failure(error: BaseException) -> str:
     """Say what stopped a run, naming the error or the interruption.
 

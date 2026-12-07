@@ -18,7 +18,7 @@ from dotenv import load_dotenv
 from agent.api import Api, new_id, waiting_claims
 from agent.main import work_one
 from agent.queue import run_queue
-from agent.report import failure
+from agent.report import claim_count, failure
 
 logger = logging.getLogger("undercover.agent.cli")
 
@@ -46,7 +46,7 @@ def work_queue(cap: int | None) -> int:
     if cap is None:
         cap = len(waiting)
     run_id = new_id("run")
-    print(f"Run {run_id}: up to {cap} claims")
+    print(f"Run {run_id}: up to {claim_count(cap)}")
     try:
         outcome = run_queue(run_id, cap, on_report=print)
     except Exception as error:

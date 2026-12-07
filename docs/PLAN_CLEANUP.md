@@ -497,15 +497,22 @@ Success criteria:
 
 Success criteria:
 
-- [ ] `docs/CODE_STANDARDS.md` lists the conventions
-- [ ] `docs/SPEC.md` and `docs/STATUS.md` describe the product as it now is, and every command in STATUS's table is checked as written
-- [ ] `docs/ARCHITECTURE.md` matches the finished code. You check that the mermaid diagram renders in a Markdown preview, as in the harness build
-- [ ] Live, with your OK, on a freshly seeded scratch database:
+- [x] `docs/CODE_STANDARDS.md` lists the conventions. *Each was checked against the code first. "No `dict[str, Any]` crosses the API" wasn't quite true: the agent's client builds its request bodies as dicts. So the rule reads that every operation has a response model and every body a request model, so the backend never returns or reads an untyped `dict`, which the routes bear out.*
+- [x] `docs/SPEC.md` and `docs/STATUS.md` describe the product as it now is, and every command in STATUS's table is checked as written. *Checked:*
+  - *`npm run dev`, already running: the backend's health check, the dashboard and its proxy each answered;*
+  - *`uv run -m backend.reset`, on a scratch file through `UNDERCOVER_DB`, so the dev database was left alone: it seeded 25 claims, 50 policies, 49 customers and 3 handlers;*
+  - *`npm run api:types`, which runs `uv run -m backend.openapi`: both files came out byte-identical;*
+  - *`uv run -m agent --cap N` and `uv run -m agent CLM-…`, in the live run below;*
+  - *`npm run check`, which runs `npm run e2e`.*
+
+  *`uv run -m agent` with no cap wasn't run live: it's the same run as `--cap 1` without the cap, and working all 25 claims would cost far more than the check is worth.*
+- [ ] `docs/ARCHITECTURE.md` matches the finished code. You check that the mermaid diagram renders in a Markdown preview, as in the harness build. *Every file it names exists, and Phase 6 added a row for the queue's filters and pages. Control passes as before, so the diagram is unchanged. The render is yours to check.*
+- [x] Live, with your OK, on a freshly seeded scratch database:
   - `uv run -m agent --cap 1` works CLM-1001 through the queue agent and exits with status 0;
   - `uv run -m agent CLM-1008` works one named claim.
 
-  The run panel and both claim pages show the runs as before.
-- [ ] `npm run check` passes in full, and the dev database's hash is the same before and after
+  The run panel and both claim pages show the runs as before. *CLM-1001 was approved and paid at $420.00 in 22 seconds; CLM-1008 was approved at $2,240.00 and waits for sign-off. The command line's first line said "up to 1 claims", now fixed with `claim_count()` in `agent/report.py`, which the queue agent's cap refusal shares. Screenshots are in `.playwright-mcp/phase7/`.*
+- [x] `npm run check` passes in full, and the dev database's hash is the same before and after. *173 Python tests, 131 vitest tests and 22 e2e tests; the dev database's SHA-256 is the same as before Phase 7.*
 
 ## Decisions confirmed
 

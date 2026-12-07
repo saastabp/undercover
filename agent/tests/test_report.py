@@ -1,7 +1,7 @@
 import pytest
 
 from agent.api import Claim
-from agent.report import NO_DECISION, failure, released, report, usd
+from agent.report import NO_DECISION, claim_count, failure, released, report, usd
 
 APPROVED: Claim = {
     "claim_id": "CLM-1001",
@@ -84,3 +84,9 @@ def test_a_failure_names_the_error_or_the_interruption():
 def test_money_is_in_dollars_and_cents():
     assert usd(2440) == "$2,440.00"
     assert usd(0.5) == "$0.50"
+
+
+def test_one_claim_is_a_claim_and_any_other_number_claims():
+    assert claim_count(1) == "1 claim"
+    assert claim_count(0) == "0 claims"
+    assert claim_count(5) == "5 claims"

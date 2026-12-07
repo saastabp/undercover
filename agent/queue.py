@@ -28,7 +28,7 @@ from agent.api import (
 )
 from agent.llm import model
 from agent.main import work_one
-from agent.report import failure, not_worked, usd
+from agent.report import claim_count, failure, not_worked, usd
 
 logger = logging.getLogger("undercover.agent.queue")
 
@@ -148,8 +148,7 @@ class QueueRun:
                 claim_id,
                 self.cap,
             )
-            claims = "claim" if self.cap == 1 else "claims"
-            reason = f"this run's cap of {self.cap} {claims} is reached"
+            reason = f"this run's cap of {claim_count(self.cap)} is reached"
             line = not_worked(claim_id, reason)
             self.on_report(line)
             return line

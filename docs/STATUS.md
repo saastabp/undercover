@@ -1,6 +1,6 @@
 # Status
 
-The pilot is built: all six phases of `docs/PLAN.md` are done. The harness (`docs/PLAN_HARNESS.md`) is built: all five phases are done. The review fixes, code cleanup, and queue filters and pages (`docs/PLAN_CLEANUP.md`) are under way. `docs/ARCHITECTURE.md` maps the components and how control passes between them.
+The pilot is built: all six phases of `docs/PLAN.md` are done. The harness (`docs/PLAN_HARNESS.md`) is built: all five phases are done. The review fixes, code cleanup, and queue filters and pages (`docs/PLAN_CLEANUP.md`) are done: all seven phases. `docs/ARCHITECTURE.md` maps the components and how control passes between them.
 
 ## The review fixes and cleanup
 
@@ -56,6 +56,12 @@ The pilot is built: all six phases of `docs/PLAN.md` are done. The harness (`doc
   - **The dashboard does the filtering and paging,** from the claims it already fetches every 5 seconds; the API is unchanged (Decision 9). A refresh keeps the filter, and if the list shrinks below the page shown, it shows the last page.
   - With the default view, the queue looks as it did before the phase, apart from the paging bar below the list: with the bar hidden, screenshots at 1400px and 360px in light and dark mode match those from before pixel for pixel.
   - `dashboard/src/queueView.ts` reads the view from the address, writes it back and picks out the page shown, below `Queue.tsx` in the dashboard's layers. `e2e/queue.spec.ts` checks the paging bar stays on screen at 360, 768 and 1024px, and that the view survives a reload and a visit to a claim.
+- **Phase 7, the conventions and handover.** `docs/CODE_STANDARDS.md` has a "Code organization" section with the conventions this plan set, so later builds keep to them: one home for each name and value, typed models across the API, thin routes, imports one way, one module one job, no work on import, and shared components and test helpers in files of their own. `docs/SPEC.md` asks for the queue's filters and pages. Live, on a freshly seeded scratch database on 2026-12-07:
+  - `uv run -m agent --cap 1` worked CLM-1001 through the queue agent in 22 seconds, approved and paid at $420.00, and exited with status 0. The run panel showed its one item done and its summary.
+  - `uv run -m agent CLM-1008` worked one named claim in 19 seconds: approved at $2,240.00, waiting for sign-off, as in both of the harness's live runs.
+  - Both claim pages showed their decision, sections read and steps as before, through to the closing note.
+
+  One fix came out of the run: the command line opened with "up to 1 claims". `claim_count()` in `agent/report.py` now writes "1 claim" or "N claims" for the command line and for the queue agent's cap refusal, which had its own copy of the rule.
 
 ## The harness
 

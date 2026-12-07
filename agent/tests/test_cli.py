@@ -103,6 +103,13 @@ def test_the_command_line_runs_the_queue_with_the_cap_given_or_every_claim(
     assert lines[1:4] == ["CLM-1001  decided  refer", "", "Referred CLM-1001."]
 
 
+def test_the_command_line_says_1_claim_for_a_cap_of_one(monkeypatch, capsys):
+    outcome = queue.QueueOutcome("Referred CLM-1001.", ["CLM-1001"], [], [])
+    monkeypatch.setattr(cli, "run_queue", fake_queue([], outcome))
+    assert cli.main(["--cap", "1"]) == 0
+    assert capsys.readouterr().out.splitlines()[0].endswith(": up to 1 claim")
+
+
 def test_the_command_line_fails_a_run_that_left_a_claim_undecided(monkeypatch):
     outcome = queue.QueueOutcome(
         "CLM-1001 failed twice.", ["CLM-1001"], ["CLM-1001"], []
