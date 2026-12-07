@@ -41,7 +41,7 @@ You can follow the whole course on `main` with your own build, without ever swit
 - `week1day5-start` and so on: my build so far, with the day's product brief in `docs/`
 - `week1day5-end` and so on: my build at the end of the day
 
-Switch to one with `git checkout`, for example `git checkout week1day5-end`. If you carry on with your own build instead, copy the day's brief from `labs/` into `docs/` yourself, for example `labs/week1day5_product_HARNESS.md` to `docs/HARNESS.md`.
+Switch to one with `git checkout`, for example `git checkout week1day5-end`. If you carry on with your own build instead, copy the day's brief from `labs/` into `docs/` yourself, for example `docs/HARNESS.md` to `docs/HARNESS.md`.
 
 Commit your own changes before you switch branches. Your `.env` file isn't in git, so it stays as it is when you switch.
 
@@ -67,7 +67,7 @@ Commit your own changes before you switch branches. Your `.env` file isn't in gi
 - To start from my build: `git checkout week1day5-start`
 - Lab 1: [labs/week1day5_lab1.ipynb](labs/week1day5_lab1.ipynb), the Claude Agent SDK
 - Lab 2: [labs/week1day5_lab2.ipynb](labs/week1day5_lab2.ipynb), Deep Agents, or [labs/week1day5_lab2free.ipynb](labs/week1day5_lab2free.ipynb) on free models
-- Product brief: [labs/week1day5_product_HARNESS.md](labs/week1day5_product_HARNESS.md), copied to `docs/HARNESS.md`
+- Product brief: [labs/week1day5_product_HARNESS.md](docs/HARNESS.md), copied to `docs/HARNESS.md`
 - My build: `git checkout week1day5-end`
 
 ### Week 2: Become an AI Architect
