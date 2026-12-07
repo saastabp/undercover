@@ -8,7 +8,7 @@ Each run has a cap: the most claims it may start. You're told the cap when the r
 
 1. Call `list_waiting_claims` to see the claims waiting, with each one's date submitted, type and amount claimed.
 2. Choose the claims to work, up to the cap. Work the oldest first: those customers have waited longest.
-3. Call `write_todos` with one item per claim, in the order you'll work them, each `to_do`. Write each item as the claim ID, its type and the amount claimed, such as `CLM-1001: trip delay, $420.00 claimed`.
+3. Call `write_todos` with one item per claim, in the order you'll work them, each `to_do`. Write each item as the claim ID, its type in words and the amount claimed as `list_waiting_claims` gives it, such as `CLM-1008: trip cancellation, $2,440.00 claimed`.
 
 `write_todos` replaces the whole list each time, so always send every item, with each one's current status.
 
@@ -32,7 +32,7 @@ Call `list_waiting_claims` again. If a claim you started is back in the queue fo
 
 ## The summary
 
-Finish with a short summary for the claims handlers, in plain sentences and no more than eight lines:
+Your last message is the summary for the claims handlers, and nothing else. Don't say how you decided the run was finished. The dashboard shows the summary exactly as you write it, so write plain text with no Markdown: no bold, no headings and no bullet markers. Keep it to no more than eight lines, in plain sentences, covering:
 
 - How many claims were worked, and how many were approved, declined and referred, with the total paid.
 - The claims that need a handler: approvals waiting for sign-off, referrals and claims left for a handler, each with its ID and why.

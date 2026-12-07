@@ -230,10 +230,14 @@ def queue_tools(queue: QueueRun) -> list[BaseTool]:
     @tool
     def list_waiting_claims() -> str:
         """List the claims waiting to be worked, oldest first, with each one's ID,
-        date submitted, type and amount claimed in US dollars."""
-        fields = ("claim_id", "submitted_on", "claim_type", "amount_claimed")
+        date submitted, type and amount claimed, such as "$2,440.00"."""
         waiting = [
-            {name: claim[name] for name in fields}
+            {
+                "claim_id": claim["claim_id"],
+                "submitted_on": claim["submitted_on"],
+                "claim_type": claim["claim_type"],
+                "amount_claimed": f"${claim['amount_claimed']:,.2f}",
+            }
             for claim in queue.api.call("GET", "/api/claims").json()
             if claim["status"] == "waiting"
         ]

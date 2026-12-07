@@ -131,8 +131,12 @@ def test_list_waiting_claims_gives_each_claims_id_date_type_and_amount():
     listed = json.loads(tools["list_waiting_claims"].invoke({}))
     assert len(listed) == 24
     assert listed[0]["claim_id"] == "CLM-1008"
-    fields = {"claim_id", "submitted_on", "claim_type", "amount_claimed"}
-    assert set(listed[0]) == fields
+    assert listed[0] == {
+        "claim_id": "CLM-1008",
+        "submitted_on": "2026-06-29",
+        "claim_type": "trip_cancellation",
+        "amount_claimed": "$2,440.00",
+    }
 
 
 def test_a_refused_to_do_list_goes_back_to_the_agent():
