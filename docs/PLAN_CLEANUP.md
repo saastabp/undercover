@@ -506,7 +506,7 @@ Success criteria:
   - *`npm run check`, which runs `npm run e2e`.*
 
   *`uv run -m agent` with no cap wasn't run live: it's the same run as `--cap 1` without the cap, and working all 25 claims would cost far more than the check is worth.*
-- [ ] `docs/ARCHITECTURE.md` matches the finished code. You check that the mermaid diagram renders in a Markdown preview, as in the harness build. *Every file it names exists, and Phase 6 added a row for the queue's filters and pages. Control passes as before, so the diagram is unchanged. The render is yours to check.*
+- [x] `docs/ARCHITECTURE.md` matches the finished code. You check that the mermaid diagram renders in a Markdown preview, as in the harness build. *Every file it names exists, and Phase 6 added a row for the queue's filters and pages. Control passes as before, so the diagram is unchanged. You confirmed it renders.*
 - [x] Live, with your OK, on a freshly seeded scratch database:
   - `uv run -m agent --cap 1` works CLM-1001 through the queue agent and exits with status 0;
   - `uv run -m agent CLM-1008` works one named claim.
