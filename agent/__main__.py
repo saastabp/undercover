@@ -4,29 +4,25 @@
 ``uv run -m agent --cap 5`` on at most five. ``uv run -m agent CLM-1001`` works one
 named claim with the claim agent alone. Each claim's outcome is printed on one line
 as it comes back, then the run's summary; the logs go to stderr.
+
+``main()`` loads ``.env`` and sets up the logs. Importing the agent's modules does
+neither.
 """
 
 import argparse
 import logging
 import sys
-import uuid
 
-from agent.main import Api, ClaimUnavailableError, failure, report, run, segment
+from dotenv import load_dotenv
+
+from agent.api import Api, new_id, waiting_claims
+from agent.main import work_one
 from agent.queue import run_queue
+from agent.report import failure
 
-logger = logging.getLogger("undercover.agent")
+logger = logging.getLogger("undercover.agent.cli")
 
-
-def waiting_claims() -> list[str]:
-    """List the waiting claims, oldest first, in the order of the backend's queue.
-
-    Returns
-    -------
-    list[str]
-        The claim IDs.
-    """
-    queue = Api(f"queue-{uuid.uuid4().hex[:8]}").call("GET", "/api/claims").json()
-    return [claim["claim_id"] for claim in queue if claim["status"] == "waiting"]
+LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s %(message)s"
 
 
 def work_queue(cap: int | None) -> int:
@@ -43,13 +39,13 @@ def work_queue(cap: int | None) -> int:
         The exit status: 0 if no claims are waiting, or if every claim the run
         started was decided and none was missed; 1 otherwise.
     """
-    waiting = waiting_claims()
+    waiting = waiting_claims(Api(new_id("queue")))
     if not waiting:
         print("No claims are waiting.")
         return 0
     if cap is None:
         cap = len(waiting)
-    run_id = f"run-{uuid.uuid4().hex[:8]}"
+    run_id = new_id("run")
     print(f"Run {run_id}: up to {cap} claims")
     try:
         outcome = run_queue(run_id, cap, on_report=print)
@@ -81,24 +77,10 @@ def work_claims(claim_ids: list[str]) -> int:
     """
     status = 0
     for claim_id in claim_ids:
-        thread_id = f"{claim_id}-{uuid.uuid4().hex[:8]}"
-        try:
-            claim = run(claim_id, thread_id)
-        except ClaimUnavailableError as error:
-            print(f"{claim_id}  not worked: {error}")
+        outcome = work_one(claim_id)
+        if not outcome.decided:
             status = 1
-            continue
-        except Exception:
-            # One claim's failure shouldn't stop the next. The runner has
-            # recorded the failed run on the claim.
-            logger.exception(
-                "agent.run.failed claim_id=%s thread_id=%s", claim_id, thread_id
-            )
-            path = f"/api/claims/{segment(claim_id)}"
-            claim = Api(thread_id).call("GET", path).json()
-        if claim["decision"] is None:
-            status = 1
-        print(report(claim))
+        print(outcome.report)
     return status
 
 
@@ -130,9 +112,8 @@ def main(argv: list[str]) -> int:
         parser.error("--cap must be 1 or more")
     if args.cap is not None and args.claim_ids:
         parser.error("--cap is for a run of the queue, not for named claims")
-    logging.basicConfig(
-        level=logging.WARNING, format="%(asctime)s %(levelname)s %(name)s %(message)s"
-    )
+    load_dotenv(override=True)
+    logging.basicConfig(level=logging.WARNING, format=LOG_FORMAT)
     logging.getLogger("undercover").setLevel(logging.INFO)
     if args.claim_ids:
         return work_claims(args.claim_ids)

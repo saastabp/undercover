@@ -29,6 +29,8 @@ LAYERS = {
         {"__main__"},
         {"queue"},
         {"main"},
+        {"report"},
+        {"api", "llm"},
     ],
 }
 

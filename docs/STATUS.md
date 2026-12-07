@@ -25,6 +25,21 @@ The pilot is built: all six phases of `docs/PLAN.md` are done. The harness (`doc
   - `backend/claims.py`'s `Decision`, the decision the agent sends, is now `NewDecision`, so it doesn't clash with the response model `Decision`. `record_step` returns the step the database stored, with `INSERT … RETURNING`.
   - `uv run -m backend.openapi` writes the schema to `backend/openapi.json`, which is committed. A test fails while the file is out of date, and names the command. Two more tests check that every operation answers with a named schema and that every field of every schema is required.
   - The claim page's policy tests moved to `dashboard/src/ClaimPolicy.test.tsx`, which keeps `ClaimPage.test.tsx` under the 500-line limit.
+- **Phase 4, the agent's layout.** `agent/main.py` held both agents' shared code. It now holds the claim agent alone, and the shared code has modules of its own:
+  - `agent/api.py`: the backend client and the agent's view of the backend. The URL comes from `UNDERCOVER_API_URL`, like the dashboard's proxy. The module also holds the agent's copies of the backend's names, and `TypedDict`s for the fields of a claim it reads.
+  - `agent/llm.py`: the model.
+  - `agent/report.py`: the one-line reports, the notes recorded on a claim, and the text of a failed run.
+
+  Other changes:
+  - `work_one()` works one claim and turns any outcome into its report, for both the queue agent and the command line, which each did that themselves.
+  - The runner now logs a failed run with its traceback and returns the claim, so a failed run gets an exit log too. An interruption such as Ctrl-C still stops the program.
+  - `.env` is loaded by the command line, not on import.
+  - A claim left for a handler says how many times it failed, counted from its failed runs rather than written as "twice". With today's limit of two, the text is the same.
+  - Tests:
+    - `agent/tests/test_contract.py` checks the agent's copies against `backend/schemas.py`.
+    - The command line's tests are in `agent/tests/test_cli.py`.
+    - The shared builders are in `agent/tests/stubs.py`.
+  - Each module logs under its own name: `undercover.agent.claim`, `.queue`, `.api` and `.cli`.
 
 ## The harness
 
@@ -82,7 +97,7 @@ One more, about the harness rather than the decisions:
 | `npm run check` | Runs every check: Python, TypeScript and end-to-end |
 | `npm run e2e` | Runs the Playwright tests on their own servers: the backend on port 8001 with `e2e/undercover-e2e.db`, reset at start, and the dashboard on port 5174 |
 
-The database is `backend/undercover.db`, created and seeded the first time the backend starts. Set `UNDERCOVER_DB` to use another file. The dashboard's `/api` proxy sends requests to `UNDERCOVER_API_URL`, `http://127.0.0.1:8000` by default.
+The database is `backend/undercover.db`, created and seeded the first time the backend starts. Set `UNDERCOVER_DB` to use another file. The dashboard's `/api` proxy and the agent both send requests to `UNDERCOVER_API_URL`, `http://127.0.0.1:8000` by default; for the agent, it can go in `.env`.
 
 ## The API
 

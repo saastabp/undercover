@@ -1,14 +1,23 @@
+import logging
+
 import httpx
 import pytest
 from langchain.agents.middleware import ModelCallLimitMiddleware, ToolRetryMiddleware
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
-from agent import __main__ as cli
 from agent import main
-from agent.tests.stubs import api, failing, scripted, steps
+from agent.api import Api, segment
+from agent.tests.stubs import (
+    FAILED,
+    api,
+    decision,
+    failing,
+    referring,
+    scripted,
+    steps,
+)
 from backend.documents import INSTRUCTIONS
 
-REASON = "The flight was canceled for a crew problem, and every cost has a receipt."
 TOOLS = [
     "get_claim",
     "get_policy",
@@ -32,21 +41,9 @@ LOOK_UP = [
 ]
 
 
-def decision(verdict, payout):
-    return (
-        "record_decision",
-        {
-            "decision": verdict,
-            "payout": payout,
-            "reason": REASON,
-            "policy_section": "3. Trip Delay",
-        },
-    )
-
-
 def flaky(monkeypatch, path, failures):
     """Make the agent's calls to a path fail with a network error, a number of times."""
-    call = main.Api.call
+    call = Api.call
     left = [failures]
 
     def failing_call(self, method, target, body=None):
@@ -55,7 +52,14 @@ def flaky(monkeypatch, path, failures):
             raise httpx.ConnectError("Connection refused")
         return call(self, method, target, body)
 
-    monkeypatch.setattr(main.Api, "call", failing_call)
+    monkeypatch.setattr(Api, "call", failing_call)
+
+
+def errors(caplog):
+    """The messages of the ERROR log records, each with its traceback attached."""
+    failed = [record for record in caplog.records if record.levelname == "ERROR"]
+    assert all(record.exc_info is not None for record in failed)
+    return [record.getMessage() for record in failed]
 
 
 def test_the_agent_looks_things_up_then_decides_and_pays():
@@ -68,8 +72,9 @@ def test_the_agent_looks_things_up_then_decides_and_pays():
     )
     claim = main.run("CLM-1001", "t-1", llm)
     assert claim["status"] == "decided"
-    assert claim["decision"]["payout"] == 420.0
-    assert claim["payment"]["authorized_by_name"] == "UnderCover Agent"
+    record = api("GET", "/api/claims/CLM-1001")
+    assert record["decision"]["payout"] == 420.0
+    assert record["payment"]["authorized_by_name"] == "UnderCover Agent"
     recorded = steps("CLM-1001")
     assert [step["kind"] for step in recorded] == [
         "note",
@@ -103,7 +108,7 @@ def test_the_agent_looks_things_up_then_decides_and_pays():
     assert len(story["detail"]) == main.RESULT_LIMIT + 4
 
 
-def test_the_agent_is_built_from_the_served_instructions_and_its_harness(
+def test_the_agent_is_built_from_the_served_instructions_and_its_middleware(
     monkeypatch,
 ):
     seen = {}
@@ -129,7 +134,7 @@ def test_the_agent_is_built_from_the_served_instructions_and_its_harness(
 
 
 def test_the_claims_tools_act_only_on_their_own_claim():
-    tools = {t.name: t for t in main.claim_tools(main.Api("t-2"), "CLM-1008")}
+    tools = {t.name: t for t in main.claim_tools(Api("t-2"), "CLM-1008")}
     assert list(tools) == TOOLS
     for name in ("get_claim", "record_decision", "pay_claim"):
         assert "claim_id" not in tools[name].args
@@ -140,7 +145,7 @@ def test_the_claims_tools_act_only_on_their_own_claim():
 
 
 def test_the_documents_are_read_a_section_at_a_time():
-    tools = {t.name: t for t in main.claim_tools(main.Api("t-3"), "CLM-1001")}
+    tools = {t.name: t for t in main.claim_tools(Api("t-3"), "CLM-1001")}
     headings = tools["list_sections"].invoke({"document": "claims_manual"})
     assert "9. Repeat claims" in headings
     assert "A customer's third claim" not in headings
@@ -159,7 +164,7 @@ def test_the_backend_blocks_the_agent_paying_over_the_limit():
     )
     claim = main.run("CLM-1008", "t-2", llm)
     assert claim["status"] == "waiting_for_signoff"
-    assert claim["payment"] is None
+    assert api("GET", "/api/claims/CLM-1008")["payment"] is None
     refusal = next(
         step["detail"]
         for step in steps("CLM-1008")
@@ -177,6 +182,7 @@ def test_an_invalid_decision_goes_back_to_the_agent_to_correct():
     )
     claim = main.run("CLM-1001", "t-3", llm)
     assert claim["status"] == "decided"
+    assert claim["decision"] is not None
     assert claim["decision"]["decision"] == "refer"
     results = [
         step["detail"] for step in steps("CLM-1001") if step["kind"] == "tool_result"
@@ -192,21 +198,20 @@ def test_a_run_without_a_decision_returns_the_claim_to_the_queue():
         "The run ended without a decision. The claim is back in the queue.",
         "Run t-4 ended",
     ]
-    assert claim["failed_runs"][0]["thread_id"] == "t-4"
-    assert claim["failed_runs"][0]["reason"] == "The run ended without a decision"
+    failed_run = api("GET", "/api/claims/CLM-1001")["failed_runs"][0]
+    assert failed_run["thread_id"] == "t-4"
+    assert failed_run["reason"] == "The run ended without a decision"
 
 
-def test_a_failed_run_returns_the_claim_to_the_queue():
-    with pytest.raises(RuntimeError, match="The model is unavailable"):
-        main.run("CLM-1001", "t-5", failing())
-    claim = api("GET", "/api/claims/CLM-1001")
+def test_a_failed_run_is_logged_and_returns_the_claim_to_the_queue(caplog):
+    claim = main.run("CLM-1001", "t-5", failing())
     assert claim["status"] == "waiting"
-    reason = "The run failed with RuntimeError: The model is unavailable"
-    assert claim["failed_runs"][0]["reason"] == reason
+    assert claim["failed_runs"][0]["reason"] == FAILED
     assert [step["detail"] for step in steps("CLM-1001")[-2:]] == [
-        f"{reason}. The claim is back in the queue.",
+        f"{FAILED}. The claim is back in the queue.",
         "Run t-5 ended",
     ]
+    assert errors(caplog) == ["agent.run.failed claim_id=CLM-1001 thread_id=t-5"]
 
 
 def test_an_interrupted_run_says_so_and_still_stops_the_program():
@@ -224,13 +229,12 @@ def test_an_interrupted_run_says_so_and_still_stops_the_program():
 
 def test_a_claim_whose_second_run_fails_is_left_for_a_handler():
     main.run("CLM-1001", "t-4", scripted("I can't decide."))
-    with pytest.raises(RuntimeError):
-        main.run("CLM-1001", "t-5", failing())
-    claim = api("GET", "/api/claims/CLM-1001")
+    claim = main.run("CLM-1001", "t-5", failing())
     assert claim["status"] == "left_for_handler"
-    assert [run["thread_id"] for run in claim["failed_runs"]] == ["t-4", "t-5"]
-    assert steps("CLM-1001")[-2]["detail"].endswith(
-        "The claim has failed twice, so it is left for a handler."
+    failed_runs = api("GET", "/api/claims/CLM-1001")["failed_runs"]
+    assert [run["thread_id"] for run in failed_runs] == ["t-4", "t-5"]
+    assert steps("CLM-1001")[-2]["detail"] == (
+        f"{FAILED}. The claim has failed twice, so it is left for a handler."
     )
 
 
@@ -249,15 +253,14 @@ def test_a_backend_call_that_fails_twice_is_retried(monkeypatch):
     assert '"policy_id":"POL-2001"' in policy["detail"]
 
 
-def test_a_backend_call_that_keeps_failing_fails_the_run(monkeypatch):
+def test_a_backend_call_that_keeps_failing_fails_the_run(monkeypatch, caplog):
     flaky(monkeypatch, "/api/policies/", failures=3)
-    with pytest.raises(httpx.ConnectError):
-        main.run("CLM-1001", "t-7", scripted(*READ_CLM_1001, "Unused."))
-    claim = api("GET", "/api/claims/CLM-1001")
+    claim = main.run("CLM-1001", "t-7", scripted(*READ_CLM_1001, "Unused."))
     assert claim["status"] == "waiting"
     assert claim["failed_runs"][0]["reason"] == (
         "The run failed with ConnectError: Connection refused"
     )
+    assert errors(caplog) == ["agent.run.failed claim_id=CLM-1001 thread_id=t-7"]
 
 
 def test_an_agent_going_round_in_circles_is_stopped():
@@ -279,13 +282,37 @@ def test_a_claim_that_isnt_waiting_cant_be_worked():
         main.run("CLM-9999", "t-6", scripted("Unused."))
 
 
+def test_working_one_claim_reports_how_it_ended(caplog):
+    caplog.set_level(logging.INFO, logger="undercover")
+    outcome = main.work_one("CLM-1011", referring())
+    assert outcome.report == "CLM-1011  decided  refer"
+    assert outcome.decided
+    assert outcome.thread_id.startswith("CLM-1011-")
+    assert steps("CLM-1011")[-1]["detail"] == f"Run {outcome.thread_id} ended"
+    ends = [m for m in caplog.messages if m.startswith("agent.run.end ")]
+    assert ends[0].startswith(
+        f"agent.run.end claim_id=CLM-1011 thread_id={outcome.thread_id} "
+        "status=decided decision=refer duration_ms="
+    )
+
+
+def test_working_a_claim_that_isnt_waiting_reports_it_not_worked():
+    api("POST", "/api/claims/CLM-1001/start")
+    outcome = main.work_one("CLM-1001", scripted("Unused."))
+    assert outcome.claim is None
+    assert not outcome.decided
+    assert outcome.report == (
+        "CLM-1001  not worked: Claim CLM-1001 is in_progress, not waiting"
+    )
+
+
 def test_a_crafted_id_cannot_reach_another_operation():
-    tools = {t.name: t for t in main.claim_tools(main.Api("t-7"), "CLM-1001")}
+    tools = {t.name: t for t in main.claim_tools(Api("t-7"), "CLM-1001")}
     crafted = "CUS-3001/../../claims/CLM-1008"
     result = tools["get_claim_history"].invoke({"customer_id": crafted})
     assert result.startswith("Refused with HTTP 404")
     assert '"story"' not in result
-    assert main.segment(crafted) == "CUS-3001%2F..%2F..%2Fclaims%2FCLM-1008"
+    assert segment(crafted) == "CUS-3001%2F..%2F..%2Fclaims%2FCLM-1008"
 
 
 def test_steps_of_a_message():
@@ -318,110 +345,3 @@ def test_a_section_read_is_a_step_naming_the_section():
         status="error",
     )
     assert main.steps_of(invalid)[0][0] == "tool_result"
-
-
-def test_the_command_line_works_named_claims_in_order(monkeypatch, capsys, caplog):
-    worked = []
-
-    def run(claim_id, thread_id):
-        assert thread_id.startswith(f"{claim_id}-")
-        worked.append(claim_id)
-        if claim_id == "CLM-1008":
-            return main.run(claim_id, thread_id, failing())
-        return {
-            "claim_id": claim_id,
-            "status": "decided",
-            "decision": {"decision": "refer", "payout": 0.0},
-            "payment_state": None,
-        }
-
-    monkeypatch.setattr(cli, "run", run)
-    assert cli.main(["CLM-1001", "CLM-1008", "CLM-1011"]) == 1
-    assert worked == ["CLM-1001", "CLM-1008", "CLM-1011"]
-    assert capsys.readouterr().out.splitlines() == [
-        "CLM-1001  decided  refer",
-        "CLM-1008  waiting  The run failed with RuntimeError: The model is "
-        "unavailable. It is back in the queue for one more try",
-        "CLM-1011  decided  refer",
-    ]
-    [failure] = [record for record in caplog.records if record.levelname == "ERROR"]
-    assert failure.getMessage().startswith(
-        "agent.run.failed claim_id=CLM-1008 thread_id=CLM-1008-"
-    )
-    assert failure.exc_info is not None
-
-
-def test_the_command_line_says_when_a_claim_is_left_for_a_handler(monkeypatch, capsys):
-    monkeypatch.setattr(
-        cli, "run", lambda claim_id, thread_id: main.run(claim_id, thread_id, failing())
-    )
-    assert cli.main(["CLM-1001"]) == 1
-    assert cli.main(["CLM-1001"]) == 1
-    assert capsys.readouterr().out.splitlines()[-1] == (
-        "CLM-1001  left_for_handler  The run failed with RuntimeError: The model is "
-        "unavailable. It has failed twice, so it is left for a handler"
-    )
-
-
-def test_the_command_line_says_why_it_cant_work_a_claim(capsys):
-    api("POST", "/api/claims/CLM-1001/start")
-    assert cli.main(["CLM-1001"]) == 1
-    assert capsys.readouterr().out == (
-        "CLM-1001  not worked: Claim CLM-1001 is in_progress, not waiting\n"
-    )
-
-
-@pytest.mark.parametrize(
-    ("payment_state", "status", "line"),
-    [
-        ("paid", "decided", "CLM-1001  decided  approve $420.00  paid"),
-        (
-            None,
-            "waiting_for_signoff",
-            "CLM-1001  waiting_for_signoff  approve $420.00  not paid",
-        ),
-    ],
-)
-def test_the_report_on_an_approval(payment_state, status, line):
-    claim = {
-        "claim_id": "CLM-1001",
-        "status": status,
-        "decision": {"decision": "approve", "payout": 420.0},
-        "payment_state": payment_state,
-    }
-    assert main.report(claim) == line
-
-
-def test_the_report_on_a_run_without_a_decision():
-    claim = {
-        "claim_id": "CLM-1001",
-        "status": "waiting",
-        "decision": None,
-        "failed_runs": [{"reason": "The run ended without a decision"}],
-    }
-    assert main.report(claim) == (
-        "CLM-1001  waiting  The run ended without a decision. "
-        "It is back in the queue for one more try"
-    )
-
-
-def test_model_name(monkeypatch):
-    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
-    monkeypatch.delenv("MODEL_NAME", raising=False)
-    default = main.model()
-    assert default.model_name == "deepseek/deepseek-v4.1-flash"
-    assert default.reasoning_effort == "low"
-    assert default.extra_body == {"provider": {"require_parameters": True}}
-    monkeypatch.setenv("MODEL_NAME", "openrouter/free")
-    chosen = main.model()
-    assert chosen.model_name == "openrouter/free"
-    assert chosen.reasoning_effort is None
-    assert chosen.extra_body is None
-
-
-def test_the_model_retries_refused_calls_and_times_out(monkeypatch):
-    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
-    llm = main.model()
-    assert llm.max_retries == 10
-    assert llm.root_client.max_retries == 10
-    assert llm.request_timeout == 60

@@ -343,7 +343,7 @@ Success criteria:
 - [x] No function in `backend/routes/`, `backend/claims.py`, `runs.py`, `records.py` or `documents.py` is declared to return `dict[str, Any]`
 - [x] pytest: `tests/test_layers.py` passes with the record modules importing `schemas.py`
 - [x] pytest: the schema test passes. It fails when a response model's field is renamed without running `uv run -m backend.openapi`. (Checked in a scratch copy of the backend, renaming `SignOff.handler_name`: the test failed with "backend/openapi.json is out of date: run `uv run -m backend.openapi`". The repo wasn't changed.)
-- [ ] pyright and `npm run check` pass
+- [x] pyright and `npm run check` pass. (137 Python tests at 99.38% coverage, 93 vitest tests and 17 e2e tests.)
 
 ## Phase 4: the agent's layout
 
@@ -376,18 +376,22 @@ Success criteria:
 
 Success criteria:
 
-- [ ] `grep` across `agent/`, tests aside, finds:
+- [x] `grep` across `agent/`, tests aside, finds:
   - no claim state, to-do state or step kind written as a string outside `agent/api.py`;
   - no `uuid4` outside `new_id`;
   - one definition each of the failed-run text and the closing note.
-- [ ] `agent/queue.py` imports only `work_one` from `agent/main.py`, and neither module imports the other's helpers
-- [ ] pytest: `tests/test_layers.py` passes with the agent's new layers
-- [ ] pytest: `test_contract.py` passes. It fails when one of the agent's names is changed (checked, then put back)
-- [ ] pytest: every agent test passes. The command line's tests expect the same output as before, except for the report and the release note on a claim left for a handler
-- [ ] pytest: the backend client uses `UNDERCOVER_API_URL` when it's set, and importing `agent.main` doesn't read `.env`
-- [ ] pyright passes, with no `Any` in `_steps`, and `report()` takes the `Claim` `TypedDict`
-- [ ] `docs/ARCHITECTURE.md` matches the code
-- [ ] `npm run check` passes
+
+  (The only quoted names outside `agent/api.py` are in `report()`'s and `released()`'s docstring examples. The tool descriptions and `backend/instructions/` still name the states in prose for the model, as before. The failed-run text is in `failure()` and the closing note in `closing_note()`, both in `agent/report.py`.)
+- [x] `agent/queue.py` imports only `work_one` from `agent/main.py`, and neither module imports the other's helpers
+- [x] pytest: `tests/test_layers.py` passes with the agent's new layers
+- [x] pytest: `test_contract.py` passes. It fails when one of the agent's names is changed. (Checked in a scratch copy, renaming the to-do state `done` in `agent/api.py`: `test_the_agents_names_are_the_backends[TodoStatus]` failed. The repo wasn't changed.)
+- [x] pytest: every agent test passes. The command line's tests expect the same output as before, except for the report and the release note on a claim left for a handler. (In the end those two read the same too. They now count the claim's failed runs, as "once", "twice" or "3 times", rather than writing "twice". With the backend's limit of two failed runs, that's still "twice". `agent/tests/test_report.py` checks a count of three.)
+- [x] pytest: the backend client uses `UNDERCOVER_API_URL` when it's set, and importing `agent.main` doesn't read `.env`. (`test_importing_a_module_reads_no_env_file` loads a fresh copy of each agent module with `load_dotenv` replaced. Run the same way on the Phase 3 code, `agent/main.py` called `load_dotenv(override=True)` on import.)
+- [x] pyright passes, with no `Any` in `_steps`, and `report()` takes the `Claim` `TypedDict`. (`_steps` takes a `ClaimAgent`, the type `create_agent` returns with no structured response.)
+- [x] `docs/ARCHITECTURE.md` matches the code
+- [x] `npm run check` passes. (171 Python tests at 99.50% coverage, 93 vitest tests and 17 e2e tests.)
+
+One design choice the plan left open: where a failed claim run is caught. It's caught in `run()`, not in `work_one()`. `run()` logs the failure with its traceback, records it on the claim as before, and returns the claim. An interruption such as Ctrl-C still stops the program. Catching it in `work_one()` would have meant reading the claim again with a new `Api` for the same thread. That `Api` starts its count again, so the read's request ID would repeat the start call's. The queue's path doesn't repeat it today. This way a failed run also gets the `agent.run.end` exit log it lacked. `run(claim_id, thread_id)` keeps the signature `docs/TECH_STACK.md` describes.
 
 ## Phase 5: the dashboard on generated types
 

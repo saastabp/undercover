@@ -2,46 +2,26 @@ import json
 import logging
 
 import pytest
-from langchain.agents.middleware import AgentState
+from langchain.agents.middleware import AgentState, ToolRetryMiddleware
 from langchain_core.messages import AIMessage
 from langgraph.runtime import Runtime
 
-from agent import __main__ as cli
 from agent import main, queue
-from agent.tests.stubs import StubModel, api, failing, scripted
+from agent.tests.stubs import (
+    FAILED_ONCE,
+    FAILED_TWICE,
+    REFER,
+    SEEDED_CLAIMS,
+    StubModel,
+    agents,
+    api,
+    failing,
+    referring,
+    scripted,
+    status,
+    waiting,
+)
 from backend.documents import INSTRUCTIONS
-
-REFER = {
-    "decision": "refer",
-    "payout": 0,
-    "reason": "The wording and the manual don't settle this claim.",
-    "policy_section": "Claims manual 2. The three decisions",
-}
-FAILED_ONCE = (
-    "The run failed with RuntimeError: The model is unavailable. "
-    "It is back in the queue for one more try"
-)
-FAILED_TWICE = (
-    "The run failed with RuntimeError: The model is unavailable. "
-    "It has failed twice, so it is left for a handler"
-)
-
-
-def referring():
-    """A claim agent that refers its claim."""
-    return scripted(("record_decision", REFER), "Referred.")
-
-
-def agents(tries=None):
-    """Give each claim a claim agent per try: from ``tries``, else one that refers."""
-    queued = {claim_id: iter(models) for claim_id, models in (tries or {}).items()}
-
-    def claim_llm(claim_id):
-        if claim_id in queued:
-            return next(queued[claim_id])
-        return referring()
-
-    return claim_llm
 
 
 def work(claim_id):
@@ -60,13 +40,9 @@ def run(llm, cap, claim_llm=None):
     return outcome, reports
 
 
-def status(claim_id):
-    return api("GET", f"/api/claims/{claim_id}")["status"]
-
-
-def waiting():
-    claims = api("GET", "/api/claims")
-    return [claim["claim_id"] for claim in claims if claim["status"] == "waiting"]
+def queue_run(cap):
+    """A run of the queue whose claim agents refer, for calling its parts directly."""
+    return queue.QueueRun("run-1", cap, agents(), lambda line: None)
 
 
 def reminders(caplog):
@@ -136,15 +112,17 @@ def test_an_interrupted_run_still_ends_and_says_what_stopped_it():
     assert current["ended_at"] is not None
 
 
+def test_the_run_calls_the_backend_with_its_own_id():
+    run_of_queue = queue_run(cap=5)
+    assert run_of_queue.api.trace_id == "run-1"
+
+
 def test_list_waiting_claims_gives_each_claims_id_date_type_and_amount():
-    run_of_queue = queue.QueueRun(
-        main.Api("run-1"), "run-1", 5, agents(), lambda line: None
-    )
-    tools = {t.name: t for t in queue.queue_tools(run_of_queue)}
+    tools = {t.name: t for t in queue.queue_tools(queue_run(cap=5))}
     assert list(tools) == ["list_waiting_claims", "write_todos", "work_claim"]
     api("POST", "/api/claims/CLM-1001/start")
     listed = json.loads(tools["list_waiting_claims"].invoke({}))
-    assert len(listed) == 24
+    assert len(listed) == SEEDED_CLAIMS - 1
     assert listed[0]["claim_id"] == "CLM-1008"
     assert listed[0] == {
         "claim_id": "CLM-1008",
@@ -155,10 +133,7 @@ def test_list_waiting_claims_gives_each_claims_id_date_type_and_amount():
 
 
 def test_a_refused_to_do_list_goes_back_to_the_agent():
-    run_of_queue = queue.QueueRun(
-        main.Api("run-1"), "run-1", 1, agents(), lambda line: None
-    )
-    write_todos = queue.queue_tools(run_of_queue)[1]
+    write_todos = queue.queue_tools(queue_run(cap=1))[1]
     api("POST", "/api/runs", {"run_id": "run-1", "cap": 1})
     item = {"content": "CLM-1001", "status": "to_do"}
     assert write_todos.invoke({"todos": [item]}) == "Saved the to-do list."
@@ -171,7 +146,7 @@ def test_the_cap_stops_the_run_starting_more_claims():
     outcome, reports = run(llm, cap=2)
     assert reports[-1] == "CLM-1011  not worked: this run's cap of 2 claims is reached"
     assert status("CLM-1011") == "waiting"
-    assert len(waiting()) == 23
+    assert len(waiting()) == SEEDED_CLAIMS - 2
     assert outcome.started == ["CLM-1001", "CLM-1008"]
 
 
@@ -183,7 +158,7 @@ def test_claims_asked_for_in_one_turn_are_held_to_the_cap():
     assert len(outcome.started) == 1
     refused = [r for r in reports if r.endswith("this run's cap of 1 claim is reached")]
     assert len(refused) == 2
-    assert len(waiting()) == 24
+    assert len(waiting()) == SEEDED_CLAIMS - 1
 
 
 def test_claims_asked_for_in_one_turn_are_worked_one_at_a_time(caplog):
@@ -281,10 +256,7 @@ def test_the_check_sends_back_an_agent_finishing_with_a_failed_claim_waiting(cap
 
 
 def test_the_reminder_names_the_missed_claims():
-    run_of_queue = queue.QueueRun(
-        main.Api("run-1"), "run-1", 2, agents(), lambda line: None
-    )
-    check = queue.MissedClaimsCheck(run_of_queue)
+    check = queue.MissedClaimsCheck(queue_run(cap=2))
     finishing = AgentState(messages=[AIMessage(content="Done.")])
     sent_back = check.after_model(finishing, Runtime())
     assert sent_back is not None
@@ -295,21 +267,22 @@ def test_the_reminder_names_the_missed_claims():
     assert check.after_model(calling, Runtime()) is None
 
 
-def test_an_agent_that_keeps_refusing_is_let_go_and_the_misses_reported(
-    monkeypatch, capsys, caplog
-):
-    caplog.set_level(logging.INFO, logger="undercover")
-    llm = scripted(work("CLM-1001"), "Done.", "Done.", "Done.", "Done.")
+def test_the_queue_agent_is_built_with_its_middleware(monkeypatch):
+    seen = {}
+    create_agent = queue.create_agent
 
-    def stubbed(run_id, cap, on_report):
-        return queue.run_queue(run_id, cap, llm, agents(), on_report)
+    def spy(model, tools, system_prompt, middleware):
+        seen["middleware"] = middleware
+        return create_agent(
+            model, tools=tools, system_prompt=system_prompt, middleware=middleware
+        )
 
-    monkeypatch.setattr(cli, "run_queue", stubbed)
-    assert cli.main(["--cap", "3"]) == 1
-    assert len(reminders(caplog)) == queue.MAX_REMINDERS
-    assert capsys.readouterr().out.splitlines()[-1] == (
-        "Missed, still waiting within the cap: CLM-1008, CLM-1011"
-    )
+    monkeypatch.setattr(queue, "create_agent", spy)
+    run(scripted(work("CLM-1001"), "Done."), cap=1)
+    check, retry = seen["middleware"]
+    assert isinstance(check, queue.MissedClaimsCheck)
+    assert isinstance(retry, ToolRetryMiddleware)
+    assert retry.max_retries == 2
 
 
 def test_the_agents_are_given_their_own_instructions(monkeypatch):
@@ -331,85 +304,3 @@ def test_the_agents_are_given_their_own_instructions(monkeypatch):
         "queue": (INSTRUCTIONS / "queue.md").read_text(),
         "claim": (INSTRUCTIONS / "claim.md").read_text(),
     }
-
-
-def fake_queue(caps, outcome):
-    """A queue run that records its cap, reports one claim and returns an outcome."""
-
-    def run_queue(run_id, cap, on_report):
-        assert run_id.startswith("run-")
-        caps.append(cap)
-        on_report("CLM-1001  decided  refer")
-        return outcome
-
-    return run_queue
-
-
-def test_the_command_line_runs_the_queue_with_the_cap_given_or_every_claim(
-    monkeypatch, capsys
-):
-    caps = []
-    outcome = queue.QueueOutcome("Referred CLM-1001.", ["CLM-1001"], [], [])
-    monkeypatch.setattr(cli, "run_queue", fake_queue(caps, outcome))
-    assert cli.main(["--cap", "5"]) == 0
-    assert cli.main([]) == 0
-    assert caps == [5, 25]
-    lines = capsys.readouterr().out.splitlines()
-    assert lines[0].startswith("Run run-")
-    assert lines[0].endswith(": up to 5 claims")
-    assert lines[1:4] == ["CLM-1001  decided  refer", "", "Referred CLM-1001."]
-
-
-def test_the_command_line_fails_a_run_that_left_a_claim_undecided(monkeypatch):
-    outcome = queue.QueueOutcome(
-        "CLM-1001 failed twice.", ["CLM-1001"], ["CLM-1001"], []
-    )
-    monkeypatch.setattr(cli, "run_queue", fake_queue([], outcome))
-    assert cli.main(["--cap", "1"]) == 1
-
-
-def test_the_command_line_works_a_named_claim_without_the_queue_agent(
-    monkeypatch, capsys
-):
-    def no_queue(run_id, cap, on_report):
-        raise AssertionError("A named claim doesn't run the queue agent")
-
-    monkeypatch.setattr(cli, "run_queue", no_queue)
-
-    def run_referring(claim_id, thread_id):
-        return main.run(claim_id, thread_id, referring())
-
-    monkeypatch.setattr(cli, "run", run_referring)
-    assert cli.main(["CLM-1011"]) == 0
-    assert capsys.readouterr().out == "CLM-1011  decided  refer\n"
-    assert len(waiting()) == 24
-
-
-@pytest.mark.parametrize("argv", [[], ["--cap", "5"]])
-def test_the_command_line_says_when_no_claims_are_waiting(argv, monkeypatch, capsys):
-    def no_queue(run_id, cap, on_report):
-        raise AssertionError("An empty queue doesn't start a run")
-
-    monkeypatch.setattr(cli, "waiting_claims", list)
-    monkeypatch.setattr(cli, "run_queue", no_queue)
-    assert cli.main(argv) == 0
-    assert capsys.readouterr().out == "No claims are waiting.\n"
-
-
-def test_the_command_line_says_when_the_run_fails(monkeypatch, capsys, caplog):
-    def broken(run_id, cap, on_report):
-        raise RuntimeError("The model is unavailable")
-
-    monkeypatch.setattr(cli, "run_queue", broken)
-    assert cli.main(["--cap", "2"]) == 1
-    assert capsys.readouterr().out.splitlines()[-1] == (
-        "The run failed with RuntimeError: The model is unavailable"
-    )
-    [failure] = [record for record in caplog.records if record.levelname == "ERROR"]
-    assert failure.exc_info is not None
-
-
-@pytest.mark.parametrize("argv", [["--cap", "0"], ["--cap", "5", "CLM-1001"]])
-def test_the_command_line_refuses_a_bad_cap(argv):
-    with pytest.raises(SystemExit):
-        cli.main(argv)

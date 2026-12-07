@@ -30,11 +30,11 @@ flowchart TB
   end
 
   subgraph agentproc["Agent process: uv run -m agent"]
-    cli["Command line<br/>agent/__main__.py"]
-    queuerunner["Queue runner<br/>run_queue(run_id, cap)"]
+    cli["Command line, loads .env<br/>agent/__main__.py"]
+    queuerunner["Queue runner<br/>run_queue(run_id, cap), agent/queue.py"]
     queueloop["Queue agent loop<br/>create_agent, missed-claims check"]
     queuetools["Queue tools<br/>list_waiting_claims, write_todos, work_claim"]
-    runner["Claim runner<br/>run(claim_id, thread_id)"]
+    runner["Claim runner, agent/main.py<br/>work_one(claim_id) calls run(claim_id, thread_id)"]
     loop["Claim agent loop<br/>create_agent, tool retries, call limit"]
     tools["Claim tools<br/>thin HTTP wrappers, tied to the claim"]
   end
@@ -78,6 +78,8 @@ flowchart TB
   e2e -->|"HTTP via the proxy, in the agent's place"| proxy
 ```
 
+Inside the agent process, every HTTP call goes through `Api` in `agent/api.py`. It numbers each run's request IDs and reads the backend's URL from `UNDERCOVER_API_URL`. Both agents get their model from `agent/llm.py`, and their reports, notes and failure text from `agent/report.py`. These are libraries the boxes call, not components that take control, so the map doesn't draw them.
+
 ## What's built
 
 | Component | Code | Built in |
@@ -96,9 +98,12 @@ flowchart TB
 | OpenAPI schema writer, `uv run -m backend.openapi`: imports the app and writes `backend/openapi.json`, calling nothing else | `backend/openapi.py` | Cleanup Phase 3 |
 | Vite `/api` proxy | `dashboard/vite.config.ts` | the skeleton |
 | Vite `/api` proxy's target from `UNDERCOVER_API_URL` | `dashboard/vite.config.ts` | Phase 4 |
-| Command line | `agent/__main__.py` | Phase 3; Phase 6 goes on past a failed claim; Harness Phase 3 runs the queue agent, with `--cap` |
-| Queue runner, queue agent loop, queue tools and the missed-claims check | `agent/queue.py` | Harness Phase 3 |
-| Runner, agent loop and tools | `agent/main.py` | Phase 3; Phase 5 adds the closing note; Phase 6 adds model retries; Harness Phase 2 adds the document tools, tool retries and the call limit |
+| Command line | `agent/__main__.py` | Phase 3; Phase 6 goes on past a failed claim; Harness Phase 3 runs the queue agent, with `--cap`; Cleanup Phase 4 loads `.env` here, not on import |
+| Queue runner, queue agent loop, queue tools and the missed-claims check | `agent/queue.py` | Harness Phase 3; Cleanup Phase 4 works each claim through `work_one()` |
+| Runner, agent loop and tools | `agent/main.py` | Phase 3; Phase 5 adds the closing note; Phase 6 adds model retries; Harness Phase 2 adds the document tools, tool retries and the call limit; Cleanup Phase 4 adds `work_one()`, and the runner logs a failed run itself |
+| Backend client, the agent's copies of the backend's names, the claims it reads | `agent/api.py` | Cleanup Phase 4, from `agent/main.py`, with the URL from `UNDERCOVER_API_URL` |
+| Model | `agent/llm.py` | Cleanup Phase 4, from `agent/main.py` |
+| Reports, notes and failure text | `agent/report.py` | Cleanup Phase 4, from `agent/main.py` |
 | Dashboard: queue and claim pages, for desktop, tablet and phone | `dashboard/src/` | Phase 4 |
 | Dashboard: steps, sign-off, payment confirmation, instructions | `dashboard/src/` | Phase 5; Harness Phase 3 shows both sets of instructions |
 | Dashboard: the current run's panel, the sections read, failed runs | `dashboard/src/` | Harness Phase 4 |

@@ -4,10 +4,9 @@ import json
 import logging
 import threading
 import time
-import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any
 
 from langchain.agents import create_agent
 from langchain.agents.middleware import AgentMiddleware, AgentState, hook_config
@@ -17,24 +16,26 @@ from langchain_core.tools import BaseTool, tool
 from langgraph.runtime import Runtime
 from pydantic import BaseModel, Field
 
-from agent.main import (
+from agent.api import (
+    DECIDED_STATES,
     Api,
-    ClaimUnavailableError,
+    TodoStatus,
     answer,
-    failure,
-    model,
-    report,
-    run,
+    list_claims,
     segment,
     tool_retry,
+    waiting_claims,
 )
+from agent.llm import model
+from agent.main import work_one
+from agent.report import failure, not_worked, usd
 
-logger = logging.getLogger("undercover.agent")
+logger = logging.getLogger("undercover.agent.queue")
 
 # How many times the check for missed claims sends the queue agent back to work.
 MAX_REMINDERS = 3
-# A claim that ends a run in one of these states has a decision.
-DECIDED = ("decided", "waiting_for_signoff")
+# The queue agent's tools that call the backend, which retry a failed call.
+RETRIED_TOOLS = ["list_waiting_claims", "write_todos"]
 
 ClaimModel = Callable[[str], BaseChatModel | None]
 Reporter = Callable[[str], None]
@@ -47,7 +48,7 @@ class Todo(BaseModel):
         description="The claim ID, its type and the amount claimed, such as "
         '"CLM-1001: trip delay, $420.00 claimed".'
     )
-    status: Literal["to_do", "in_progress", "done", "left_for_handler"]
+    status: TodoStatus
 
 
 @dataclass(frozen=True)
@@ -85,8 +86,6 @@ class QueueRun:
 
     Parameters
     ----------
-    api : Api
-        The backend's API for this run.
     run_id : str
         The run's ID.
     cap : int
@@ -98,24 +97,34 @@ class QueueRun:
         Called with each claim's one-line report as it comes back.
     started : list[str]
         The claims the run has started.
+
+    Attributes
+    ----------
+    api : Api
+        The backend's API for this run, whose calls carry the run's ID.
     """
 
-    api: Api
     run_id: str
     cap: int
     claim_llm: ClaimModel
     on_report: Reporter
     started: list[str] = field(default_factory=list)
+    api: Api = field(init=False, repr=False, compare=False)
     _one_at_a_time: threading.Lock = field(
         default_factory=threading.Lock, init=False, repr=False, compare=False
     )
+
+    def __post_init__(self) -> None:
+        """Make the run's API from its ID."""
+        self.api = Api(self.run_id)
 
     def work(self, claim_id: str) -> str:
         """Work one claim with a fresh claim agent, and report how it ended.
 
         A claim started earlier in the run is tried again without counting
-        against the cap. Any failure of the claim's run becomes its report, so
-        one bad claim never stops the run. Claims are worked one at a time.
+        against the cap. A failed run is recorded on its claim and becomes its
+        report, so one bad claim never stops the run. Claims are worked one at a
+        time.
 
         Parameters
         ----------
@@ -141,45 +150,25 @@ class QueueRun:
             )
             claims = "claim" if self.cap == 1 else "claims"
             reason = f"this run's cap of {self.cap} {claims} is reached"
-            line = f"{claim_id}  not worked: {reason}"
+            line = not_worked(claim_id, reason)
             self.on_report(line)
             return line
-        thread_id = f"{claim_id}-{uuid.uuid4().hex[:8]}"
         start = time.perf_counter()
-        logger.info(
-            "queue.claim.start run_id=%s claim_id=%s thread_id=%s",
-            self.run_id,
-            claim_id,
-            thread_id,
-        )
-        try:
-            claim = run(claim_id, thread_id, self.claim_llm(claim_id))
-        except ClaimUnavailableError as error:
-            line = f"{claim_id}  not worked: {error}"
-        except Exception:
-            # The runner has already released the claim, so the run goes on.
-            logger.exception(
-                "queue.claim.failed run_id=%s claim_id=%s thread_id=%s",
-                self.run_id,
-                claim_id,
-                thread_id,
-            )
+        logger.info("queue.claim.start run_id=%s claim_id=%s", self.run_id, claim_id)
+        outcome = work_one(claim_id, self.claim_llm(claim_id))
+        if outcome.claim is not None:
             self._started(claim_id)
-            line = report(self._claim(claim_id))
-        else:
-            self._started(claim_id)
-            line = report(claim)
         logger.info(
             "queue.claim.end run_id=%s claim_id=%s thread_id=%s report=%r "
             "duration_ms=%.1f",
             self.run_id,
             claim_id,
-            thread_id,
-            line,
+            outcome.thread_id,
+            outcome.report,
             (time.perf_counter() - start) * 1000,
         )
-        self.on_report(line)
-        return line
+        self.on_report(outcome.report)
+        return outcome.report
 
     def missed(self) -> list[str]:
         """List the waiting claims the run should still work.
@@ -191,9 +180,7 @@ class QueueRun:
             try, then the oldest waiting claims that fit in the places left
             under the cap.
         """
-        waiting = [
-            claim["claim_id"] for claim in self._queue() if claim["status"] == "waiting"
-        ]
+        waiting = [claim["claim_id"] for claim in waiting_claims(self.api)]
         retries = [claim_id for claim_id in waiting if claim_id in self.started]
         places = max(self.cap - len(self.started), 0)
         fresh = [claim_id for claim_id in waiting if claim_id not in self.started]
@@ -207,23 +194,18 @@ class QueueRun:
         list[str]
             The claims back in the queue or left for a handler.
         """
-        statuses = {claim["claim_id"]: claim["status"] for claim in self._queue()}
+        queue = list_claims(self.api)
+        statuses = {claim["claim_id"]: claim["status"] for claim in queue}
         return [
-            claim_id for claim_id in self.started if statuses[claim_id] not in DECIDED
+            claim_id
+            for claim_id in self.started
+            if statuses[claim_id] not in DECIDED_STATES
         ]
 
     def _started(self, claim_id: str) -> None:
         """Count a claim as started by this run, once."""
         if claim_id not in self.started:
             self.started.append(claim_id)
-
-    def _claim(self, claim_id: str) -> dict[str, Any]:
-        """Get a claim in full."""
-        return self.api.call("GET", f"/api/claims/{segment(claim_id)}").json()
-
-    def _queue(self) -> list[dict[str, Any]]:
-        """Get the claims queue."""
-        return self.api.call("GET", "/api/claims").json()
 
 
 def queue_tools(queue: QueueRun) -> list[BaseTool]:
@@ -249,10 +231,9 @@ def queue_tools(queue: QueueRun) -> list[BaseTool]:
                 "claim_id": claim["claim_id"],
                 "submitted_on": claim["submitted_on"],
                 "claim_type": claim["claim_type"],
-                "amount_claimed": f"${claim['amount_claimed']:,.2f}",
+                "amount_claimed": usd(claim["amount_claimed"]),
             }
-            for claim in queue.api.call("GET", "/api/claims").json()
-            if claim["status"] == "waiting"
+            for claim in waiting_claims(queue.api)
         ]
         return json.dumps(waiting)
 
@@ -337,6 +318,24 @@ class MissedClaimsCheck(AgentMiddleware[AgentState[Any], Any, Any]):
         return {"messages": [HumanMessage(content=reminder)], "jump_to": "model"}
 
 
+def queue_middleware(queue: QueueRun) -> list[AgentMiddleware[Any, Any, Any]]:
+    """Build the queue agent's middleware.
+
+    Parameters
+    ----------
+    queue : QueueRun
+        The run the check for missed claims looks at.
+
+    Returns
+    -------
+    list[AgentMiddleware[Any, Any, Any]]
+        The check for missed claims; and a retry of a call to the backend that
+        fails, from ``tool_retry()``, for the tools in ``RETRIED_TOOLS``.
+        ``work_claim`` isn't retried: its claim's run handles its own failures.
+    """
+    return [MissedClaimsCheck(queue), tool_retry(RETRIED_TOOLS)]
+
+
 def run_queue(
     run_id: str,
     cap: int,
@@ -377,14 +376,13 @@ def run_queue(
     """
     start = time.perf_counter()
     logger.info("queue.run.start run_id=%s cap=%s", run_id, cap)
-    api = Api(run_id)
     queue = QueueRun(
-        api,
         run_id,
         cap,
         claim_llm or (lambda claim_id: None),
         on_report or (lambda line: None),
     )
+    api = queue.api
     api.call("POST", "/api/runs", {"run_id": run_id, "cap": cap}).raise_for_status()
     summary = "The queue agent finished without a summary."
     try:
@@ -392,10 +390,7 @@ def run_queue(
             llm or model(),
             tools=queue_tools(queue),
             system_prompt=api.call("GET", "/api/instructions").json()["queue"],
-            middleware=[
-                MissedClaimsCheck(queue),
-                tool_retry(["list_waiting_claims", "write_todos"]),
-            ],
+            middleware=queue_middleware(queue),
         )
         start_message = f"Work the claims queue. This run's cap is {cap} claims."
         result = agent.invoke(
